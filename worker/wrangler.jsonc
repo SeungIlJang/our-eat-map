@@ -17,8 +17,7 @@
     {
       "binding": "DB",
       "database_name": "our-eat-map-db",
-      // `npx wrangler d1 create our-eat-map-db` 가 알려 주는 값으로 바꾼다.
-      "database_id": "00000000-0000-0000-0000-000000000000",
+      "database_id": "7177c174-5c7d-499f-8f85-bcaca3c2e2f9",
       "migrations_dir": "migrations"
     }
   ]
