@@ -1,0 +1,67 @@
+# 우리의 먹지도
+
+밖에서 먹은 것을 기록하고, 어디를 몇 번 갔는지 랭킹과 지도로 보여 주는 앱.
+
+- `app/` — Ionic Vue 8 + Capacitor 8 + Pinia (Android 우선)
+- `worker/` — Cloudflare Worker(Hono) + D1, 자체 JWT, 구글·카카오 소셜 로그인
+
+## 로컬 실행
+
+```
+cd worker
+npm install
+cp .dev.vars.example .dev.vars     # APP_ENV=local 이면 개발용 로그인이 열린다
+npm run db:local                   # 로컬 D1 에 마이그레이션 적용
+npm run dev                        # http://localhost:8787
+
+cd ../app
+npm install
+npm run dev                        # http://localhost:5173 → "개발용 로그인"
+```
+
+검사: 각 폴더에서 `npm run check`, `npm test`.
+
+## Node 버전
+
+- 이 저장소는 Node 20 에서 돌아가도록 `wrangler` 를 4.80.0 으로 고정했다(`compatibility_date` 도 그에 맞춰 2026-04-01).
+- Capacitor 8 CLI(`npx cap ...`, Android 빌드)는 Node 22 이상이 필요하다. Node 22 를 설치하면 wrangler 도 최신으로 올릴 수 있다.
+
+## 장소 데이터 원칙
+
+카카오 운영정책상 로컬 API 검색 결과의 이름·주소·좌표는 저장할 수 없다(place id, place_url 만 가능).
+
+- 카카오 결과는 화면에 보여 주기만 하고 서버에 캐시하지 않는다.
+- 같은 가게가 공공데이터(소상공인 상가정보)에 있으면 그 이름·주소·좌표를 저장한다.
+- 카카오에서만 찾은 곳은 place id·링크, 사용자가 확인한 이름, 기록할 때의 기기 위치만 저장한다.
+- 카카오 결과와 공공데이터를 짝짓는 규칙(이름 유사도 + 거리)은 실제 데이터로 잰다: `cd worker && node --import tsx scripts/match-lab.mjs verbose` (5개 지역 기준 약 74%).
+- 짝이 없어 위치 없이 기록된 곳은 지도 탭에서 사용자가 직접 위치를 지정할 수 있다(사용자가 찍은 좌표는 저장해도 된다).
+- 규칙은 `worker/src/lib/places.ts`, `worker/src/routes/eats.ts`, `app/src/lib/places.ts` 에 있다.
+
+## 데이터 저장
+
+- 원본은 서버의 Cloudflare D1(SQLite)이다. 테이블은 `worker/migrations` 에 있다.
+- 기기에는 사본과 아직 못 올린 변경(outbox)을 둔다. 안드로이드 앱은 폰 안의 SQLite 파일(`@capacitor-community/sqlite`, 계정마다 `oem_<사용자번호>`)에, PC 브라우저(개발용)는 localStorage 에 둔다.
+- 폰 쪽 테이블과 읽기·쓰기는 `app/src/lib/deviceSql.ts`, 어느 저장소를 쓸지는 `app/src/services/deviceStore.ts`.
+- 폰 쪽 SQL 은 PC 의 실제 SQLite 로 테스트한다: Node 22 에서 `npm run test:sqlite` (Node 20 에서는 건너뛴다).
+
+## 그룹
+
+- 모든 기록은 그룹 하나에 속한다. 혼자 쓰는 것도 구성원이 한 명인 그룹이고(가입하면 자동으로 하나 생긴다), 초대하면 그대로 함께 쓰는 그룹이 된다.
+- 앱의 "전체" 보기는 내가 속한 모든 그룹의 기록을 합친 것이다. 같이 먹은 사람은 따로 구분하지 않는다.
+- 그룹 구성원이면 누구나 그 그룹의 기록을 남기고 고칠 수 있다. 나가도 기록은 그룹에 남고, 마지막 한 명이 나가면 그룹과 기록이 지워진다.
+- 초대는 링크(`/join/코드`) 또는 8자 코드. 앱에서 보내는 링크는 Worker 의 `/join/코드` 페이지로 가고, 그 페이지가 앱을 연다(`worker/src/routes/invite.ts`). 따로 웹을 배포했으면 `VITE_INVITE_BASE_URL` 로 바꿀 수 있다.
+- 두 계정 흐름 확인: `cd worker && node scripts/e2e-groups.mjs` (로컬 Worker 가 켜져 있어야 한다).
+
+## 키와 시크릿
+
+코드에 넣지 않는다. 로컬은 `worker/.dev.vars` 와 `app/.env`, 운영은 `npx wrangler secret put <이름>`.
+
+| 이름 | 위치 | 용도 |
+|---|---|---|
+| `JWT_SECRET_KEY` | Worker secret | 로그인 토큰 서명 |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Worker secret | 구글 로그인 |
+| `KAKAO_REST_API_KEY`, `KAKAO_CLIENT_SECRET` | Worker secret | 카카오 로그인 + 카카오 로컬 검색 |
+| `PUBLIC_DATA_SERVICE_KEY` | Worker secret | 공공데이터 상가정보 |
+| `VITE_API_BASE_URL` | `app/.env` | Worker 주소(`.../api/v1`) |
+| `VITE_NAVER_CLIENT_ID` | `app/.env` | 네이버 지도 키 ID |
+| `VITE_INVITE_BASE_URL` | `app/.env` | 초대 링크에 쓸 웹 주소(배포 후) |

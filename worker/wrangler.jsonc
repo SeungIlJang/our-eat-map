@@ -1,0 +1,25 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "our-eat-map-api",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-04-01",
+  "observability": { "enabled": true },
+  "placement": { "mode": "smart" },
+  "vars": {
+    "APP_ENV": "production",
+    // https://localhost = 안드로이드 앱 WebView. 웹 버전을 배포하면 그 주소를 쉼표로 덧붙인다.
+    "CORS_ORIGINS": "https://localhost",
+    "APP_REDIRECT_URI": "com.oureatmap.app://auth",
+    // 웹 소셜 로그인 복귀 허용 주소(쉼표 구분). 목록에 없는 주소로는 토큰을 보내지 않는다.
+    "WEB_REDIRECT_URIS": ""
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "our-eat-map-db",
+      // `npx wrangler d1 create our-eat-map-db` 가 알려 주는 값으로 바꾼다.
+      "database_id": "00000000-0000-0000-0000-000000000000",
+      "migrations_dir": "migrations"
+    }
+  ]
+}

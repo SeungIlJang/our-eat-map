@@ -1,0 +1,104 @@
+<script setup lang="ts">
+import { computed } from 'vue'
+import { useRouter } from 'vue-router'
+import { IonBackButton, IonButton, IonButtons, IonContent, IonHeader, IonPage, IonTitle, IonToolbar, alertController } from '@ionic/vue'
+import { api } from '@/api'
+import { relativeDay, timeOfDay } from '@/lib/datetime'
+import { locationChoice, setLocationChoice } from '@/services/location'
+import { locationIntro, notifyError } from '@/services/recordSheet'
+import { forgetLastProvider } from '@/services/socialAuth'
+import { useAuthStore } from '@/stores/auth'
+import { useEatsStore } from '@/stores/eats'
+
+const router = useRouter()
+const auth = useAuthStore()
+const store = useEatsStore()
+
+const syncText = computed(() => {
+  if (store.syncing) return '동기화하는 중…'
+  if (store.lastSyncedAt === null) return '아직 서버와 맞춘 적이 없어요'
+  const iso = new Date(store.lastSyncedAt).toISOString()
+  return `마지막 동기화: ${relativeDay(iso)} ${timeOfDay(iso)}`
+})
+
+async function confirm(header: string, message: string, action: string) {
+  const alert = await alertController.create({ header, message, buttons: [{ text: '취소', role: 'cancel' }, { text: action, role: 'destructive' }] })
+  await alert.present()
+  return (await alert.onDidDismiss()).role === 'destructive'
+}
+
+async function logout() {
+  // 아직 올라가지 않은 기록은 기기에 남아 있고, 같은 계정으로 다시 로그인하면 올라간다.
+  const waiting = store.outbox.length
+  if (waiting && !(await confirm('로그아웃', `아직 서버에 올라가지 않은 기록이 ${waiting}건 있어요. 이 기기에 남겨 두고, 다시 로그인하면 올립니다.`, '로그아웃'))) return
+  auth.logout()
+  router.replace('/login')
+}
+
+async function deleteAccount() {
+  if (!(await confirm('계정 삭제', '내가 남긴 기록이 모두 지워집니다. 함께 쓰는 그룹에 내가 남긴 기록도 다른 구성원의 화면에서 사라지고, 나만 있던 그룹은 그룹째 지워집니다. 되돌릴 수 없어요. 정말 삭제할까요?', '삭제'))) return
+  try {
+    await api.deleteAccount()
+  } catch (error) {
+    return void notifyError(error instanceof Error ? error.message : '계정을 삭제하지 못했습니다.')
+  }
+  const userId = auth.user?.id
+  if (userId !== undefined) localStorage.removeItem(`oem_data_v1_${userId}`)
+  forgetLastProvider()
+  auth.logout()
+  router.replace('/login')
+}
+</script>
+
+<template>
+  <ion-page>
+    <ion-header class="ion-no-border">
+      <ion-toolbar>
+        <ion-buttons slot="start"><ion-back-button default-href="/tabs/home" text="" /></ion-buttons>
+        <ion-title>설정</ion-title>
+      </ion-toolbar>
+    </ion-header>
+    <ion-content>
+      <div class="page">
+        <div class="card">
+          <div class="label">계정</div>
+          <div class="value">{{ auth.user?.name ?? '…' }}</div>
+        </div>
+
+        <div class="card row">
+          <div class="grow">
+            <div class="label">위치</div>
+            <div class="muted">{{ locationChoice === 'allowed' ? '기록할 때 주변 가게를 먼저 보여드려요.' : '꺼져 있어요. 검색과 직접 입력으로 기록할 수 있어요.' }}</div>
+          </div>
+          <ion-button v-if="locationChoice === 'allowed'" fill="outline" color="medium" @click="setLocationChoice('later')">끄기</ion-button>
+          <ion-button v-else fill="outline" @click="locationIntro.open = true">켜기</ion-button>
+        </div>
+
+        <div class="card row">
+          <div class="grow">
+            <div class="label">동기화</div>
+            <div class="muted">{{ syncText }}<template v-if="store.outbox.length"> · 대기 {{ store.outbox.length }}건</template></div>
+            <div v-if="store.syncError" class="error" role="alert">{{ store.syncError }}</div>
+          </div>
+          <ion-button fill="outline" :disabled="store.syncing" @click="store.sync()">지금 동기화</ion-button>
+        </div>
+
+        <div class="card muted">자동 체류 감지(한 곳에 오래 머물면 알림)는 다음 단계에 추가됩니다.</div>
+
+        <ion-button expand="block" fill="outline" color="medium" @click="logout">로그아웃</ion-button>
+        <ion-button expand="block" fill="clear" color="danger" @click="deleteAccount">계정 삭제</ion-button>
+      </div>
+    </ion-content>
+  </ion-page>
+</template>
+
+<style scoped>
+.page { max-width: 640px; margin: 0 auto; padding: 8px 16px 40px; display: grid; gap: 10px; }
+ion-title { font-weight: 800; font-size: 20px; }
+.row { display: flex; align-items: center; gap: 12px; }
+.grow { flex: 1; }
+.label { font-weight: 700; }
+.value { font-size: 17px; margin-top: 2px; }
+.error { color: var(--ion-color-danger); font-size: 14px; margin-top: 4px; }
+ion-button { min-height: 44px; }
+</style>

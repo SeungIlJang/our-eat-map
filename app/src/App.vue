@@ -1,0 +1,117 @@
+<script setup lang="ts">
+import { onMounted, onUnmounted, watch } from 'vue'
+import { IonApp, IonRouterOutlet, toastController, useBackButton, useIonRouter } from '@ionic/vue'
+import { App } from '@capacitor/app'
+import type { PluginListenerHandle } from '@capacitor/core'
+import { useRouter } from 'vue-router'
+import { setUnauthorizedHandler } from '@/api/client'
+import { useAuthStore } from '@/stores/auth'
+import { useEatsStore } from '@/stores/eats'
+import { pendingInvite, setPendingInvite, useGroupsStore } from '@/stores/groups'
+import { consumeCallbackUrl, isAuthCallbackUrl, readCallbackUrl } from '@/services/socialAuth'
+import { closeRecord, notifyError, notifyInfo, recordSheet } from '@/services/recordSheet'
+import { useFiltersStore } from '@/stores/filters'
+import LocationIntro from '@/components/LocationIntro.vue'
+
+const ionRouter = useIonRouter()
+const router = useRouter()
+const auth = useAuthStore()
+const eats = useEatsStore()
+const groups = useGroupsStore()
+const filters = useFiltersStore()
+
+// 로그인 토큰이 만료되면 로그인 화면으로 보낸다. 기기에 남은 기록과 보낼 것은 지우지 않는다(다시 로그인하면 올라간다).
+setUnauthorizedHandler(() => {
+  auth.logout()
+  router.replace('/login')
+})
+
+// 로그인하면 기기에 저장해 둔 내 기록을 먼저 보여 주고, 뒤에서 서버와 맞춘다.
+watch(() => auth.user?.id, (userId) => {
+  if (userId === undefined) { groups.reset(); return eats.reset() }
+  groups.load(userId)
+  eats.load(userId)
+  void eats.sync()
+}, { immediate: true })
+
+// 초대 링크로 들어왔으면 로그인된 뒤에 그 그룹에 참여시키고, 바로 그 그룹을 보여 준다.
+watch([() => auth.user?.id, pendingInvite], async ([userId, code]) => {
+  if (userId === undefined || !code) return
+  setPendingInvite(null)
+  try {
+    const group = await groups.join(code)
+    filters.scope = group.id
+    groups.use(group.id)
+    void eats.sync()
+    void notifyInfo(`${group.name} 그룹에 참여했어요`)
+  } catch (error) {
+    void notifyError(error instanceof Error ? error.message : '그룹에 참여하지 못했습니다.')
+  }
+}, { immediate: true })
+
+// 토큰은 있는데 사용자 정보가 없으면(저장분이 지워진 경우) 다시 받아 온다.
+if (auth.isAuthenticated && !auth.user) void auth.fetchMe().catch(() => undefined)
+
+watch(() => eats.rejected, (message) => {
+  if (!message) return
+  void notifyError(`저장하지 못한 기록이 있어요: ${message}`)
+  eats.rejected = null
+})
+
+// 온라인이 되거나 앱으로 돌아오면 밀린 기록을 올린다.
+const syncNow = () => { if (auth.isAuthenticated && document.visibilityState === 'visible') void eats.sync() }
+
+// 하드웨어 뒤로가기: 시트가 열려 있으면 시트를 닫고, 더 갈 곳이 없으면 "한 번 더 누르면 종료".
+let lastBackPress = 0
+useBackButton(-1, () => {
+  if (recordSheet.open) return closeRecord()
+  if (ionRouter.canGoBack()) return
+  const now = Date.now()
+  if (now - lastBackPress < 2000) return void App.exitApp()
+  lastBackPress = now
+  void toastController.create({ message: '한 번 더 누르면 종료됩니다', duration: 1500, position: 'bottom' }).then((t) => t.present())
+})
+
+// 소셜 로그인 딥링크를 받는 유일한 창구(house-item 과 같은 방식).
+// signInWith() 가 기다리는 중이면 그쪽으로 넘기고, 대기자가 없을 때(앱이 다시 켜진 경우)만 여기서 마무리한다.
+let urlListener: PluginListenerHandle | null = null
+let lastHandledUrl = ''
+
+async function handleDeepLink(url: string) {
+  // 초대 링크: com.oureatmap.app://join?code=XXXX
+  const invite = /^com\.oureatmap\.app:\/\/join\b.*[?&]code=([^&#]+)/i.exec(url)
+  if (invite) { setPendingInvite(decodeURIComponent(invite[1])); router.replace('/tabs/groups'); return }
+  if (!isAuthCallbackUrl(url) || url === lastHandledUrl) return
+  lastHandledUrl = url
+  if (consumeCallbackUrl(url)) return
+  try {
+    await auth.applyToken(readCallbackUrl(url))
+    router.replace('/tabs/home')
+  } catch {
+    // 실패 안내는 로그인 화면이 한다.
+  }
+}
+
+onMounted(async () => {
+  window.addEventListener('online', syncNow)
+  document.addEventListener('visibilitychange', syncNow)
+  urlListener = await App.addListener('appUrlOpen', ({ url }) => void handleDeepLink(url))
+  // 앱이 꺼진 상태에서 딥링크로 켜지면 리스너를 걸기 전에 이벤트가 지나간다.
+  const launch = await App.getLaunchUrl()
+  if (launch?.url) await handleDeepLink(launch.url)
+})
+
+onUnmounted(() => {
+  window.removeEventListener('online', syncNow)
+  document.removeEventListener('visibilitychange', syncNow)
+  void urlListener?.remove()
+})
+</script>
+
+<template>
+  <ion-app>
+    <ion-router-outlet />
+    <!-- 위치 안내는 홈·기록 시트·설정 어디서든 띄우므로 앱에 하나만 둔다. -->
+    <LocationIntro />
+  </ion-app>
+</template>

@@ -1,0 +1,23 @@
+# 로컬 개발용 Worker 비밀값 견본. `cp .dev.vars.example .dev.vars` 후 값을 채웁니다.
+# .dev.vars 는 git 에 올리지 않습니다. 운영 값은 `npx wrangler secret put <이름>` 으로 넣습니다.
+
+# local 일 때만 개발용 로그인(POST /api/v1/auth/dev-login)이 열립니다. 운영에는 절대 넣지 않습니다.
+APP_ENV=local
+
+# 로그인 토큰 서명 키. 아무 긴 무작위 문자열.
+JWT_SECRET_KEY=change-me-local-only
+
+# 로컬 웹(vite)에서 호출할 수 있도록 허용할 출처
+CORS_ORIGINS=http://localhost:5173,https://localhost
+WEB_REDIRECT_URIS=http://localhost:5173/auth/callback
+
+# 소셜 로그인 (로컬에서 로그인까지 시험할 때만 필요)
+GOOGLE_CLIENT_ID=
+GOOGLE_CLIENT_SECRET=
+# 카카오 REST API 키는 로그인과 장소 검색(카카오 로컬 API)에 함께 씁니다.
+KAKAO_REST_API_KEY=
+KAKAO_CLIENT_SECRET=
+
+# 공공데이터포털 "소상공인시장진흥공단_상가(상권)정보" 서비스 키(Decoding 값).
+# 저장 가능한 장소 원본입니다. 비워 두면 카카오 결과만 후보로 나옵니다.
+PUBLIC_DATA_SERVICE_KEY=

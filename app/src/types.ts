@@ -1,0 +1,74 @@
+export type PlaceType = 'restaurant' | 'cafe' | 'market' | 'convenience' | 'etc'
+export type PlaceSource = 'public' | 'kakao' | 'custom'
+
+export interface Place {
+  id: string
+  source: PlaceSource
+  publicId: string | null
+  kakaoPlaceId: string | null
+  placeUrl: string | null
+  name: string
+  type: PlaceType
+  lat: number | null
+  lng: number | null
+  address: string | null
+}
+
+export interface Member { id: number; name: string; avatarUrl: string | null }
+
+/** 그룹. 모든 기록은 그룹 하나에 속한다(혼자 쓰는 것도 구성원이 한 명인 그룹). */
+export interface Group {
+  id: string
+  name: string
+  inviteCode: string
+  createdBy: number | null
+  members: Member[]
+}
+
+export interface Eat {
+  id: string
+  groupId: string // 아직 그룹 목록을 못 받아 온 채 기록했으면 ''(서버가 첫 그룹에 넣는다)
+  userId: number // 기록한 사람
+  userName?: string | null
+  place: Place
+  eatenAt: string // ISO 8601
+  rating: number | null
+  memo: string | null
+  menus: string[]
+  source: 'manual' | 'auto'
+  updatedAt?: string
+}
+
+/** 서버가 내려 주는 장소 후보(주변·검색). 카카오에서 온 값은 화면에만 쓰고 저장하지 않는다. */
+export interface Candidate {
+  source: PlaceSource
+  placeId?: string
+  publicId?: string
+  kakaoPlaceId?: string
+  placeUrl?: string
+  name: string
+  displayName?: string // 목록 표시용(카카오 표기). 저장하지 않는다.
+  type: PlaceType
+  lat: number | null
+  lng: number | null
+  address: string | null
+  distance: number | null
+}
+
+export interface User {
+  id: number
+  email: string | null
+  name: string
+  avatarUrl: string | null
+}
+
+export interface LatLng { lat: number; lng: number }
+
+export const PLACE_TYPE_LABEL: Record<PlaceType, string> = {
+  restaurant: '음식점',
+  cafe: '카페',
+  market: '시장·노점',
+  convenience: '편의점',
+  etc: '기타',
+}
+export const PLACE_TYPES = Object.keys(PLACE_TYPE_LABEL) as PlaceType[]

@@ -1,0 +1,110 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { concentration, filterEats, menuRanking, periodStart, rankPlaces, stalePlaces } from '../src/lib/stats.ts'
+import { quickTimes, relativeDay } from '../src/lib/datetime.ts'
+import { findVisited, placeFromCandidate, sortCandidates } from '../src/lib/places.ts'
+
+const place = (id, type = 'restaurant', extra = {}) => ({ id, source: 'custom', publicId: null, kakaoPlaceId: null, placeUrl: null, name: id, type, lat: null, lng: null, address: null, ...extra })
+let n = 0
+const eat = (placeId, date, extra = {}) => ({ id: `e${++n}`, userId: 1, place: place(placeId, extra.type), eatenAt: new Date(date).toISOString(), rating: null, memo: null, menus: [], source: 'manual', ...extra })
+const now = new Date(2026, 11, 8, 13, 0) // 2026-12-08 13:00 (현지)
+
+test('기간: 이번 달은 1일부터, 3개월은 석 달 전 같은 날부터', () => {
+  assert.deepEqual(periodStart('month', now), new Date(2026, 11, 1))
+  assert.deepEqual(periodStart('3months', now), new Date(2026, 8, 8))
+  assert.equal(periodStart('all', now), null)
+})
+
+test('필터: 기간과 유형을 함께 적용한다', () => {
+  const eats = [eat('a', new Date(2026, 11, 2)), eat('b', new Date(2026, 10, 30)), eat('c', new Date(2026, 11, 3), { type: 'cafe' })]
+  assert.deepEqual(filterEats(eats, { period: 'month', types: [], now }).map((e) => e.place.id), ['a', 'c'])
+  assert.deepEqual(filterEats(eats, { period: 'month', types: ['cafe'], now }).map((e) => e.place.id), ['c'])
+  assert.equal(filterEats(eats, { period: 'all', types: [], now }).length, 3)
+})
+
+test('랭킹: 횟수순, 같으면 최근에 간 곳이 앞', () => {
+  const eats = [eat('a', '2026-12-01'), eat('a', '2026-12-02'), eat('b', '2026-12-03'), eat('b', '2026-12-05'), eat('c', '2026-12-07')]
+  assert.deepEqual(rankPlaces(eats, 'count').map((s) => [s.place.id, s.count]), [['b', 2], ['a', 2], ['c', 1]])
+  assert.deepEqual(rankPlaces(eats, 'recent').map((s) => s.place.id), ['c', 'b', 'a'])
+})
+
+test('랭킹: 평균 별점은 별점 있는 기록만으로 계산하고, 별점 없는 곳은 뒤로', () => {
+  const eats = [eat('a', '2026-12-01', { rating: 5 }), eat('a', '2026-12-02', { rating: 4 }), eat('a', '2026-12-03'), eat('b', '2026-12-04'), eat('c', '2026-12-05', { rating: 3 })]
+  const ranked = rankPlaces(eats, 'rating')
+  assert.deepEqual(ranked.map((s) => s.place.id), ['a', 'c', 'b'])
+  assert.equal(ranked[0].avgRating, 4.5)
+  assert.equal(ranked[2].avgRating, null)
+})
+
+test('메뉴: 많이 먹은 순, 같으면 최근 것이 앞', () => {
+  const eats = [eat('a', '2026-12-03', { menus: ['라면'] }), eat('a', '2026-12-02', { menus: ['김밥', '라면'] }), eat('a', '2026-12-01', { menus: ['김밥', '돈까스'] })]
+  assert.deepEqual(menuRanking(eats), ['라면', '김밥', '돈까스'])
+  assert.deepEqual(rankPlaces(eats)[0].topMenus, ['라면', '김밥', '돈까스'])
+})
+
+test('편중도: 18번 중 상위 3곳이 12번이면 67%', () => {
+  const eats = []
+  const add = (id, times) => { for (let i = 0; i < times; i++) eats.push(eat(id, '2026-12-01')) }
+  add('a', 6); add('b', 4); add('c', 2); add('d', 2); add('e', 2); add('f', 1); add('g', 1)
+  assert.deepEqual(concentration(rankPlaces(eats)), { total: 18, places: 7, topN: 3, topCount: 12, percent: 67 })
+  assert.equal(concentration([]), null)
+})
+
+test('안 간 지 오래된 곳: 두 번 이상 갔고 30일 넘게 안 간 곳만', () => {
+  const eats = [
+    eat('old', new Date(2026, 9, 1)), eat('old', new Date(2026, 9, 5)), // 두 번, 두 달 전
+    eat('once', new Date(2026, 9, 1)), // 한 번뿐
+    eat('recent', new Date(2026, 11, 1)), eat('recent', new Date(2026, 9, 1)), // 최근에 감
+  ]
+  assert.deepEqual(stalePlaces(rankPlaces(eats), now).map((s) => s.place.id), ['old'])
+})
+
+test('날짜 표시와 빠른 선택', () => {
+  assert.equal(relativeDay(new Date(2026, 11, 8, 9).toISOString(), now), '오늘')
+  assert.equal(relativeDay(new Date(2026, 11, 7, 23).toISOString(), now), '어제')
+  assert.equal(relativeDay(new Date(2026, 11, 4).toISOString(), now), '4일 전')
+  assert.equal(relativeDay(new Date(2026, 10, 20).toISOString(), now), '11월 20일')
+  assert.equal(relativeDay(new Date(2025, 10, 20).toISOString(), now), '2025년 11월 20일')
+  // 13시에는 오늘 점심(12:30)이 "지금"과 한 시간도 차이 나지 않으므로 내놓지 않는다.
+  assert.deepEqual(quickTimes(now).map((q) => q.label), ['지금', '어제 점심', '어제 저녁'])
+  assert.deepEqual(quickTimes(new Date(2026, 11, 8, 21)).map((q) => q.label), ['지금', '오늘 점심', '오늘 저녁', '어제 점심', '어제 저녁'])
+})
+
+test('후보: 가 본 곳을 id 로 알아보고, 가 본 곳 먼저·가까운 순으로 정렬', () => {
+  const places = [place('p1', 'restaurant', { kakaoPlaceId: '77' }), place('p2', 'cafe', { publicId: 'MA1' })]
+  assert.equal(findVisited({ kakaoPlaceId: '77' }, places)?.id, 'p1')
+  assert.equal(findVisited({ publicId: 'MA1', kakaoPlaceId: '99' }, places)?.id, 'p2')
+  assert.equal(findVisited({ kakaoPlaceId: '1' }, places), undefined)
+  const sorted = sortCandidates([{ n: 'far-new', visited: false, distance: 10 }, { n: 'visited-far', visited: true, distance: 200 }, { n: 'visited-near', visited: true, distance: 50 }])
+  assert.deepEqual(sorted.map((s) => s.n), ['visited-near', 'visited-far', 'far-new'])
+})
+
+test('카카오에서만 찾은 곳: 카카오 좌표·주소는 저장하지 않고, 그 자리에서 기록했을 때만 기기 위치를 쓴다', () => {
+  const candidate = { source: 'kakao', kakaoPlaceId: '77', placeUrl: 'https://place.map.kakao.com/77', name: '김밥천국', type: 'restaurant', lat: 37.5, lng: 127, address: '카카오 주소', distance: 20 }
+  const near = placeFromCandidate(candidate, '김밥천국', { lat: 37.5002, lng: 127 })
+  assert.equal(near.place.lat, 37.5002)
+  assert.equal(near.place.address, null)
+  assert.equal(near.payload.lat, undefined)
+  assert.equal(near.payload.address, undefined)
+  assert.equal(near.payload.hintLat, 37.5) // 공공데이터 짝 찾기용(서버가 저장하지 않는다)
+  const far = placeFromCandidate(candidate, '김밥천국', { lat: 37.6, lng: 127 })
+  assert.equal(far.place.lat, null)
+  assert.equal(far.payload.deviceLat, undefined)
+})
+
+test('공공데이터에 있는 곳: 그 이름·주소·좌표를 저장하고 카카오 id 만 덧붙인다', () => {
+  const candidate = { source: 'public', publicId: 'MA1', kakaoPlaceId: '77', name: '김밥천국 역삼점', type: 'restaurant', lat: 37.5, lng: 127, address: '서울', distance: 20 }
+  const { place: saved, payload } = placeFromCandidate(candidate, '내가 고친 이름', null)
+  assert.equal(saved.name, '김밥천국 역삼점')
+  assert.equal(saved.lat, 37.5)
+  assert.equal(payload.publicId, 'MA1')
+  assert.equal(payload.kakaoPlaceId, '77')
+})
+
+test('지도 핀 크기: 많이 갈수록 커지고 10번에서 멈춘다', async () => {
+  const { pinSize } = await import('../src/lib/mapLongPress.ts')
+  assert.equal(pinSize(1), 34)
+  assert.equal(pinSize(10), 60)
+  assert.equal(pinSize(50), 60)
+  assert.ok(pinSize(3) > pinSize(2))
+})

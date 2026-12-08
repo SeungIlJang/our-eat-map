@@ -1,0 +1,22 @@
+{
+  "name": "our-eat-map-worker",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "db:local": "wrangler d1 migrations apply our-eat-map-db --local",
+    "db:remote": "wrangler d1 migrations apply our-eat-map-db --remote",
+    "check": "tsc --noEmit",
+    "test": "node --import tsx --test tests/"
+  },
+  "dependencies": {
+    "hono": "^4.10.4"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^4.20260702.1",
+    "tsx": "^4.23.15",
+    "typescript": "^5.9.3",
+    "wrangler": "^4.80.0"
+  }
+}

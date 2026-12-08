@@ -1,0 +1,72 @@
+import type { PlacePayload } from '@/api'
+import type { Candidate, Eat, LatLng, Place } from '@/types'
+
+export const distanceMeters = (a: LatLng, b: LatLng) => {
+  const rad = Math.PI / 180
+  const h = Math.sin((b.lat - a.lat) * rad / 2) ** 2
+    + Math.cos(a.lat * rad) * Math.cos(b.lat * rad) * Math.sin((b.lng - a.lng) * rad / 2) ** 2
+  return 2 * 6371000 * Math.asin(Math.sqrt(h))
+}
+
+export const formatDistance = (m: number | null) => (m === null ? '' : m < 1000 ? `${Math.round(m)}m` : `${(m / 1000).toFixed(1)}km`)
+
+type CandidateIds = Pick<Candidate, 'placeId' | 'publicId' | 'kakaoPlaceId'>
+
+/** 후보가 내가 가 본 장소인지 찾는다(장소 id, 공공데이터 id, 카카오 place id 중 하나라도 같으면 같은 곳). */
+export function findVisited(candidate: CandidateIds, places: Place[]): Place | undefined {
+  return places.find((p) =>
+    (!!candidate.placeId && p.id === candidate.placeId)
+    || (!!candidate.publicId && p.publicId === candidate.publicId)
+    || (!!candidate.kakaoPlaceId && p.kakaoPlaceId === candidate.kakaoPlaceId))
+}
+
+/** 기록에 나온 장소 목록(중복 없이, 최근에 간 순). */
+export function visitedPlaces(eats: Eat[]): Place[] {
+  const seen = new Map<string, Place>()
+  for (const eat of [...eats].sort((a, b) => Date.parse(b.eatenAt) - Date.parse(a.eatenAt))) {
+    if (!seen.has(eat.place.id)) seen.set(eat.place.id, eat.place)
+  }
+  return [...seen.values()]
+}
+
+/** 가 본 곳 먼저, 그 안에서는 가까운 순. */
+export function sortCandidates<T extends { visited: boolean; distance: number | null }>(items: T[]): T[] {
+  return [...items].sort((a, b) => Number(b.visited) - Number(a.visited) || (a.distance ?? Infinity) - (b.distance ?? Infinity))
+}
+
+// 기기 위치가 가게에서 이 거리 안이면 "그 자리에서 기록했다"고 보고 기기 위치를 장소 좌표로 쓴다.
+const ON_SITE_METERS = 150
+
+/**
+ * 후보를 저장할 장소로 바꾼다. 서버(worker/src/routes/eats.ts)와 같은 규칙을 따른다.
+ * - 공공데이터에 있는 곳: 그 이름·주소·좌표를 저장한다.
+ * - 카카오에서만 찾은 곳: 약관상 id·링크만 저장할 수 있다. 이름은 사용자가 확인한 값,
+ *   좌표는 그 자리에서 기록했을 때의 기기 위치만 쓴다(멀리서 기록하면 좌표 없음).
+ * - 직접 등록: 입력한 이름과 찍은 위치(없으면 기기 위치).
+ */
+export function placeFromCandidate(candidate: Candidate, name: string, device: LatLng | null): { place: Place; payload: PlacePayload } {
+  const id = candidate.placeId ?? crypto.randomUUID()
+  const spot = candidate.lat !== null && candidate.lng !== null ? { lat: candidate.lat, lng: candidate.lng } : null
+  const base = { id, name, type: candidate.type }
+  const kakao = candidate.kakaoPlaceId ? { kakaoPlaceId: candidate.kakaoPlaceId, placeUrl: candidate.placeUrl } : {}
+  const ids = { publicId: candidate.publicId ?? null, kakaoPlaceId: candidate.kakaoPlaceId ?? null, placeUrl: candidate.placeUrl ?? null }
+
+  if (candidate.publicId) {
+    return {
+      place: { ...base, ...ids, source: 'public', name: candidate.name, lat: spot?.lat ?? null, lng: spot?.lng ?? null, address: candidate.address },
+      payload: { ...base, ...kakao, name: candidate.name, publicId: candidate.publicId, lat: spot?.lat, lng: spot?.lng, address: candidate.address ?? undefined },
+    }
+  }
+  if (candidate.kakaoPlaceId) {
+    const onSite = device && spot && distanceMeters(device, spot) <= ON_SITE_METERS ? device : null
+    return {
+      place: { ...base, ...ids, source: 'kakao', lat: onSite?.lat ?? null, lng: onSite?.lng ?? null, address: null },
+      payload: { ...base, ...kakao, deviceLat: onSite?.lat, deviceLng: onSite?.lng, hintLat: spot?.lat, hintLng: spot?.lng },
+    }
+  }
+  const at = spot ?? device
+  return {
+    place: { ...base, ...ids, source: 'custom', lat: at?.lat ?? null, lng: at?.lng ?? null, address: candidate.address },
+    payload: { ...base, lat: at?.lat, lng: at?.lng, address: candidate.address ?? undefined },
+  }
+}

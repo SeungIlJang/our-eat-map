@@ -1,0 +1,43 @@
+<script setup lang="ts">
+import { onMounted } from 'vue'
+import { IonIcon, IonLabel, IonPage, IonRouterOutlet, IonTabBar, IonTabButton, IonTabs } from '@ionic/vue'
+import { add, home, map, people, time } from 'ionicons/icons'
+import RecordSheet from '@/components/RecordSheet.vue'
+import { locationChoice } from '@/services/location'
+import { locationIntro, openRecord } from '@/services/recordSheet'
+
+// 위치 권한은 첫 실행에 바로 묻지 않는다. 왜 필요한지 설명하는 안내를 먼저 보여 주고, 거기서 고르면 묻는다.
+onMounted(() => { if (locationChoice.value === null) locationIntro.open = true })
+</script>
+
+<template>
+  <ion-page>
+    <ion-tabs>
+      <ion-router-outlet />
+      <ion-tab-bar id="main-tab-bar" slot="bottom">
+        <ion-tab-button tab="home" href="/tabs/home"><ion-icon :icon="home" /><ion-label>홈</ion-label></ion-tab-button>
+        <ion-tab-button tab="map" href="/tabs/map"><ion-icon :icon="map" /><ion-label>지도</ion-label></ion-tab-button>
+        <ion-tab-button tab="timeline" href="/tabs/timeline"><ion-icon :icon="time" /><ion-label>기록</ion-label></ion-tab-button>
+        <ion-tab-button tab="groups" href="/tabs/groups"><ion-icon :icon="people" /><ion-label>그룹</ion-label></ion-tab-button>
+      </ion-tab-bar>
+    </ion-tabs>
+
+    <!-- 수동 기록 버튼. 어느 탭에서든 엄지가 닿는 오른쪽 아래에 떠 있다. -->
+    <button class="fab" aria-label="먹은 것 기록하기" @click="openRecord"><ion-icon :icon="add" /></button>
+
+    <RecordSheet />
+  </ion-page>
+</template>
+
+<style scoped>
+ion-tab-button { font-size: 12px; min-height: 56px; }
+.fab {
+  position: absolute; right: 16px; bottom: calc(56px + env(safe-area-inset-bottom) + 16px); z-index: 10;
+  width: 60px; height: 60px; border-radius: 30px; border: 0;
+  background: var(--ion-color-primary); color: var(--ion-color-primary-contrast);
+  display: grid; place-items: center; font-size: 32px;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.25);
+}
+.fab:active { background: var(--ion-color-primary-shade); }
+.fab:focus-visible { outline: 3px solid var(--ion-color-primary-tint); outline-offset: 3px; }
+</style>

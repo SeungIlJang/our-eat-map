@@ -1,0 +1,53 @@
+import { request } from './client'
+import type { Candidate, Eat, LatLng, PlaceType, User, Group, Place } from '@/types'
+
+/** 기록을 저장할 때 함께 보내는 장소. 서버가 같은 가게를 찾아 하나로 모은다. */
+export interface PlacePayload {
+  id: string
+  name: string
+  type: PlaceType
+  publicId?: string
+  kakaoPlaceId?: string
+  placeUrl?: string
+  lat?: number
+  lng?: number
+  address?: string
+  deviceLat?: number
+  deviceLng?: number
+  hintLat?: number
+  hintLng?: number
+}
+
+export interface EatPayload {
+  groupId: string
+  eatenAt: string
+  rating: number | null
+  memo: string | null
+  menus: string[]
+  source: 'manual' | 'auto'
+  place: PlacePayload
+}
+
+export type SourceStatus = 'ok' | 'off' | 'error'
+export interface CandidateResult { candidates: Candidate[]; sources: { public?: SourceStatus; kakao?: SourceStatus } }
+
+const at = (pos?: LatLng | null) => (pos ? `&lat=${pos.lat}&lng=${pos.lng}` : '')
+
+export const api = {
+  devLogin: (name: string) => request<{ token: string }>('POST', '/auth/dev-login', { name }),
+  me: () => request<User>('GET', '/users/me'),
+  deleteAccount: () => request<null>('DELETE', '/users/me'),
+  eats: () => request<Eat[]>('GET', '/eats'),
+  putEat: (id: string, payload: EatPayload) => request<Eat>('PUT', `/eats/${id}`, payload),
+  deleteEat: (id: string) => request<null>('DELETE', `/eats/${id}`),
+  nearby: (pos: LatLng, radius = 300) => request<CandidateResult>('GET', `/places/nearby?radius=${radius}${at(pos)}`),
+  groups: () => request<Group[]>('GET', '/groups'),
+  createGroup: (name: string) => request<Group>('POST', '/groups', { name }),
+  joinGroup: (code: string) => request<Group>('POST', '/groups/join', { code }),
+  renameGroup: (id: string, name: string) => request<Group>('PUT', `/groups/${id}`, { name }),
+  renewInvite: (id: string) => request<Group>('POST', `/groups/${id}/invite-code`),
+  orderGroups: (ids: string[]) => request<Group[]>('PUT', '/groups/order', { ids }),
+  leaveGroup: (id: string) => request<Group[]>('DELETE', `/groups/${id}/members/me`),
+  setPlaceLocation: (id: string, pos: LatLng) => request<Place>('PUT', `/places/${id}/location`, pos),
+  search: (query: string, pos?: LatLng | null) => request<CandidateResult>('GET', `/places/search?q=${encodeURIComponent(query)}${at(pos)}`),
+}

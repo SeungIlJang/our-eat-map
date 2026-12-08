@@ -1,0 +1,448 @@
+<script setup lang="ts">
+// 기록 시트. + 버튼 → 장소 선택 → 저장, 세 번의 탭으로 끝난다.
+//  1) 장소 고르기: 현재 위치 주변 후보가 바로 보인다(가본 곳 우선, 가까운 순). 검색은 후보에 없을 때만.
+//  2) 내용: 일시·메뉴·별점·메모는 모두 선택 입력. 바로 저장해도 되고 나중에 채워도 된다.
+import { computed, ref, watch } from 'vue'
+import { IonButton, IonContent, IonFooter, IonIcon, IonModal, IonSearchbar, IonSkeletonText } from '@ionic/vue'
+import { addCircleOutline, chevronBack, closeOutline, trashOutline } from 'ionicons/icons'
+import { api, type PlacePayload } from '@/api'
+import { ApiRequestError } from '@/api/client'
+import StarRating from '@/components/StarRating.vue'
+import { quickTimes, relativeDay, timeOfDay, toLocalInput } from '@/lib/datetime'
+import { distanceMeters, findVisited, formatDistance, placeFromCandidate, sortCandidates, visitedPlaces } from '@/lib/places'
+import { menuRanking, rankPlaces } from '@/lib/stats'
+import { currentPosition, lastPosition, locationChoice } from '@/services/location'
+import { closeRecord, locationIntro, notifyEdited, notifySaved, recordSheet, removeWithUndo } from '@/services/recordSheet'
+import { useAuthStore } from '@/stores/auth'
+import { useEatsStore } from '@/stores/eats'
+import { useFiltersStore } from '@/stores/filters'
+import { useGroupsStore } from '@/stores/groups'
+import { PLACE_TYPES, PLACE_TYPE_LABEL, type Candidate, type Eat, type Place, type PlaceType } from '@/types'
+
+const auth = useAuthStore()
+const store = useEatsStore()
+const filters = useFiltersStore()
+const groups = useGroupsStore()
+
+// ── 1단계: 장소 고르기 ───────────────────────────────────────────
+
+interface Row { key: string; name: string; type: PlaceType; distance: number | null; visited: boolean; count: number; place?: Place; candidate?: Candidate; address: string | null }
+
+const query = ref('')
+const nearby = ref<Candidate[]>([])
+const nearbyState = ref<'idle' | 'loading' | 'ok' | 'error' | 'nolocation'>('idle')
+const nearbyError = ref('')
+const sourcesOff = ref(false) // 장소 검색 키가 아직 없어 외부 후보가 나오지 않는 상태
+const searchResults = ref<Candidate[]>([])
+const searchState = ref<'idle' | 'loading' | 'ok' | 'error'>('idle')
+const searchError = ref('')
+
+const myPlaces = computed(() => visitedPlaces(store.eats))
+const counts = computed(() => new Map(rankPlaces(store.eats).map((s) => [s.place.id, s.count])))
+
+const placeRow = (place: Place, distance: number | null = null): Row => ({
+  key: 'p' + place.id, name: place.name, type: place.type, distance, visited: true, count: counts.value.get(place.id) ?? 0, place, address: place.address,
+})
+const candidateRow = (candidate: Candidate): Row => {
+  const visited = findVisited(candidate, myPlaces.value)
+  if (visited) return placeRow(visited, candidate.distance)
+  return { key: 'c' + (candidate.publicId ?? candidate.kakaoPlaceId ?? candidate.placeId ?? candidate.name), name: candidate.displayName ?? candidate.name, type: candidate.type, distance: candidate.distance, visited: false, count: 0, candidate, address: candidate.address }
+}
+const unique = (rows: Row[]) => rows.filter((row, i) => rows.findIndex((r) => r.key === row.key) === i)
+
+const trimmed = computed(() => query.value.trim())
+
+/** 주변 후보(가본 곳 우선, 가까운 순). */
+const nearbyRows = computed(() => sortCandidates(unique(nearby.value.map(candidateRow))))
+/** 위치가 없거나 주변에 없을 때를 위한 "자주 간 곳". */
+const frequentRows = computed(() => {
+  const shown = new Set(nearbyRows.value.map((r) => r.key))
+  return rankPlaces(store.eats).slice(0, 8).map((s) => placeRow(s.place)).filter((r) => !shown.has(r.key))
+})
+/** 검색: 내가 가 본 곳은 기기에서 바로 찾고(오프라인에서도), 나머지는 서버 검색 결과를 잇는다. */
+const searchRows = computed(() => {
+  const q = trimmed.value.toLowerCase()
+  const mine = myPlaces.value.filter((p) => p.name.toLowerCase().includes(q)).map((p) => placeRow(p))
+  return unique([...mine, ...sortCandidates(searchResults.value.map(candidateRow))])
+})
+
+async function loadNearby() {
+  // 마지막으로 알던 위치로 먼저 보여 주고, 새 위치가 50m 넘게 다르면 다시 찾는다.
+  const known = lastPosition.value
+  if (known) void fetchNearby(known)
+  else nearbyState.value = locationChoice.value === 'allowed' ? 'loading' : 'nolocation'
+  const fresh = await currentPosition()
+  if (!fresh) { if (!known) nearbyState.value = 'nolocation'; return }
+  if (!known || distanceMeters(known, fresh) > 50) await fetchNearby(fresh)
+}
+
+async function fetchNearby(pos: { lat: number; lng: number }) {
+  if (nearbyState.value !== 'ok') nearbyState.value = 'loading'
+  try {
+    const result = await api.nearby(pos)
+    nearby.value = result.candidates
+    sourcesOff.value = result.sources.kakao === 'off' && result.sources.public === 'off'
+    nearbyState.value = 'ok'
+  } catch (error) {
+    nearbyError.value = error instanceof ApiRequestError ? error.message : '주변 장소를 불러오지 못했습니다.'
+    nearbyState.value = 'error'
+  }
+}
+
+let searchTimer: ReturnType<typeof setTimeout> | undefined
+let searchSeq = 0
+watch(trimmed, (q) => {
+  clearTimeout(searchTimer)
+  searchResults.value = []
+  if (!q) { searchState.value = 'idle'; return }
+  searchState.value = 'loading'
+  searchTimer = setTimeout(() => void runSearch(q), 350)
+})
+async function runSearch(q: string) {
+  const seq = ++searchSeq
+  try {
+    const result = await api.search(q, lastPosition.value)
+    if (seq !== searchSeq) return // 그사이 검색어가 바뀌었다
+    searchResults.value = result.candidates
+    searchState.value = 'ok'
+  } catch (error) {
+    if (seq !== searchSeq) return
+    searchError.value = error instanceof ApiRequestError ? error.message : '검색하지 못했습니다.'
+    searchState.value = 'error'
+  }
+}
+
+// ── 2단계: 내용 ─────────────────────────────────────────────────
+
+const chosenPlace = ref<Place | null>(null) // 가 본 곳
+const chosenCandidate = ref<Candidate | null>(null) // 처음 가는 곳
+const name = ref('')
+const type = ref<PlaceType>('restaurant')
+const eatenAt = ref(new Date())
+const timeLabel = ref('지금')
+const customTime = ref(false)
+const menus = ref<string[]>([])
+const menuInput = ref('')
+const rating = ref<number | null>(null)
+const memo = ref('')
+// 어느 그룹의 기록인지. 기본은 보고 있는 그룹, 아니면 마지막에 기록한 그룹이라 대개는 고를 필요가 없다.
+const groupId = ref('')
+const defaultGroup = () => (filters.scope !== 'all' && groups.byId.has(filters.scope) ? filters.scope : groups.defaultGroupId)
+
+const step = computed(() => (chosenPlace.value || chosenCandidate.value ? 'detail' : 'pick'))
+const editing = computed(() => recordSheet.eat)
+const times = computed(() => quickTimes(new Date()))
+// 이름을 고칠 수 있는 경우: 직접 등록하는 곳, 카카오에서만 찾은 곳(사용자가 확인한 이름을 저장한다).
+const nameEditable = computed(() => !!chosenCandidate.value && !chosenCandidate.value.publicId)
+const typeEditable = computed(() => !!chosenCandidate.value)
+
+/** 이 장소에서 먹었던 메뉴(많이 먹은 순). 한 번 탭으로 고른다. */
+const placeMenus = computed(() => (chosenPlace.value ? menuRanking(store.eats.filter((e) => e.place.id === chosenPlace.value!.id)) : []))
+const menuChips = computed(() => [...new Set([...placeMenus.value, ...menus.value])])
+/** 새 메뉴를 적는 동안 보여 주는 자동완성(내가 적었던 모든 메뉴에서). */
+const menuSuggestions = computed(() => {
+  const q = menuInput.value.trim()
+  if (!q) return []
+  return menuRanking(store.eats).filter((m) => m.includes(q) && m !== q && !menuChips.value.includes(m)).slice(0, 6)
+})
+
+function resetDetail() {
+  eatenAt.value = new Date()
+  timeLabel.value = '지금'
+  customTime.value = false
+  menus.value = []
+  menuInput.value = ''
+  rating.value = null
+  memo.value = ''
+  groupId.value = defaultGroup()
+}
+
+function choose(row: Row) {
+  resetDetail()
+  if (row.place) { chosenPlace.value = row.place; name.value = row.place.name; type.value = row.place.type } else if (row.candidate) pickCandidate(row.candidate)
+}
+function pickCandidate(candidate: Candidate) {
+  chosenCandidate.value = candidate
+  name.value = candidate.name
+  type.value = candidate.type
+}
+/** 후보에도 검색에도 없는 곳: 적은 이름으로 새 장소를 등록한다(위치는 저장할 때의 기기 위치). */
+function chooseNew() {
+  resetDetail()
+  pickCandidate({ source: 'custom', name: trimmed.value, type: 'restaurant', lat: null, lng: null, address: null, distance: null })
+}
+function backToPick() {
+  chosenPlace.value = null
+  chosenCandidate.value = null
+}
+
+function toggleMenu(menu: string) {
+  menus.value = menus.value.includes(menu) ? menus.value.filter((m) => m !== menu) : [...menus.value, menu]
+}
+function addMenu(value = menuInput.value) {
+  const menu = value.trim().slice(0, 40)
+  if (menu && !menus.value.includes(menu)) menus.value = [...menus.value, menu]
+  menuInput.value = ''
+}
+function pickTime(option: { label: string; at: Date }) {
+  timeLabel.value = option.label
+  eatenAt.value = option.at
+  customTime.value = false
+}
+function setCustomTime(value: string) {
+  const parsed = new Date(value)
+  if (!Number.isNaN(parsed.getTime())) eatenAt.value = parsed
+}
+const timeSummary = computed(() => `${relativeDay(eatenAt.value.toISOString())} ${timeOfDay(eatenAt.value.toISOString())}`)
+
+const canSave = computed(() => name.value.trim().length > 0)
+
+function save() {
+  if (!canSave.value) return
+  addMenu() // 입력란에 적다 만 메뉴도 함께 저장한다.
+  const before = editing.value
+  let place: Place
+  let payload: PlacePayload
+  if (chosenPlace.value) {
+    place = chosenPlace.value
+    payload = { id: place.id, name: place.name, type: place.type }
+  } else {
+    const built = placeFromCandidate({ ...chosenCandidate.value!, type: type.value }, name.value.trim(), lastPosition.value)
+    place = built.place
+    payload = built.payload
+  }
+  const eat: Eat = {
+    id: before?.id ?? crypto.randomUUID(),
+    groupId: groupId.value,
+    userId: before?.userId ?? auth.user?.id ?? 0,
+    userName: before ? before.userName : auth.user?.name ?? null,
+    place,
+    // "지금"은 시트를 연 때가 아니라 저장하는 때다.
+    eatenAt: (timeLabel.value === '지금' && !customTime.value && !before ? new Date() : eatenAt.value).toISOString(),
+    rating: rating.value,
+    memo: memo.value.trim() || null,
+    menus: menus.value,
+    source: before?.source ?? 'manual',
+  }
+  store.save(eat, payload)
+  groups.use(eat.groupId)
+  closeRecord()
+  if (before) notifyEdited(before)
+  else void notifySaved(place.name)
+}
+
+function remove() {
+  if (!editing.value) return
+  removeWithUndo(editing.value)
+  closeRecord()
+}
+
+// 시트가 열릴 때마다 상태를 새로 잡는다.
+watch(() => recordSheet.open, (open) => {
+  if (!open) return
+  query.value = ''
+  chosenPlace.value = null
+  chosenCandidate.value = null
+  resetDetail()
+  const eat = recordSheet.eat
+  if (eat) {
+    chosenPlace.value = eat.place
+    name.value = eat.place.name
+    type.value = eat.place.type
+    eatenAt.value = new Date(eat.eatenAt)
+    timeLabel.value = ''
+    customTime.value = true
+    menus.value = [...eat.menus]
+    rating.value = eat.rating
+    memo.value = eat.memo ?? ''
+    groupId.value = eat.groupId
+  } else if (recordSheet.place) {
+    chosenPlace.value = recordSheet.place
+    name.value = recordSheet.place.name
+    type.value = recordSheet.place.type
+  } else if (recordSheet.candidate) {
+    pickCandidate(recordSheet.candidate)
+  } else {
+    void loadNearby()
+  }
+})
+
+const rowMeta = (row: Row) => [PLACE_TYPE_LABEL[row.type], formatDistance(row.distance), row.visited ? `${row.count}번 감` : ''].filter(Boolean).join(' · ')
+</script>
+
+<template>
+  <ion-modal :is-open="recordSheet.open" :initial-breakpoint="1" :breakpoints="[0, 1]" handle class="record-sheet" @did-dismiss="closeRecord">
+    <!-- 1) 장소 고르기 -->
+    <ion-content v-if="step === 'pick'">
+      <div class="sheet-head">
+        <h2>어디서 드셨나요?</h2>
+        <button class="plain-button icon-button" aria-label="닫기" @click="closeRecord"><ion-icon :icon="closeOutline" /></button>
+      </div>
+      <ion-searchbar v-model="query" placeholder="후보에 없으면 이름으로 검색" :debounce="0" inputmode="search" enterkeyhint="search" />
+
+      <div class="list">
+        <!-- 검색 중 -->
+        <template v-if="trimmed">
+          <button v-for="row in searchRows" :key="row.key" class="plain-button row" @click="choose(row)">
+            <span class="row-main"><span class="row-name">{{ row.name }}</span><span v-if="row.visited" class="badge">가본 곳</span></span>
+            <span class="muted">{{ rowMeta(row) }}<template v-if="row.address"> · {{ row.address }}</template></span>
+          </button>
+          <div v-if="searchState === 'loading'" class="row" aria-busy="true"><ion-skeleton-text animated style="width: 55%; height: 18px" /><ion-skeleton-text animated style="width: 35%; height: 14px" /></div>
+          <div v-if="searchState === 'error'" class="banner" role="alert">
+            <span class="grow">{{ searchError }}</span>
+            <ion-button size="small" fill="outline" @click="runSearch(trimmed)">다시 시도</ion-button>
+          </div>
+          <button class="plain-button row new" @click="chooseNew">
+            <span class="row-main"><ion-icon :icon="addCircleOutline" /><span class="row-name">“{{ trimmed }}” 새 장소로 기록</span></span>
+            <span class="muted">목록에 없는 곳은 이름만 적어 바로 기록할 수 있어요</span>
+          </button>
+        </template>
+
+        <!-- 주변 후보 -->
+        <template v-else>
+          <div v-if="nearbyState === 'nolocation'" class="notice">
+            <span class="grow">위치를 켜면 지금 있는 곳 주변 가게가 여기에 바로 보여요.</span>
+            <ion-button size="small" fill="outline" @click="locationIntro.open = true">위치 켜기</ion-button>
+          </div>
+          <div v-if="nearbyState === 'error'" class="banner" role="alert">
+            <span class="grow">{{ nearbyError }}</span>
+            <ion-button size="small" fill="outline" @click="loadNearby">다시 시도</ion-button>
+          </div>
+          <template v-if="nearbyState === 'loading'">
+            <div v-for="i in 4" :key="i" class="row" aria-busy="true"><ion-skeleton-text animated style="width: 50%; height: 18px" /><ion-skeleton-text animated style="width: 30%; height: 14px" /></div>
+          </template>
+
+          <template v-if="nearbyRows.length">
+            <p class="group-label">지금 근처</p>
+            <button v-for="row in nearbyRows" :key="row.key" class="plain-button row" @click="choose(row)">
+              <span class="row-main"><span class="row-name">{{ row.name }}</span><span v-if="row.visited" class="badge">가본 곳</span></span>
+              <span class="muted">{{ rowMeta(row) }}</span>
+            </button>
+          </template>
+          <p v-else-if="nearbyState === 'ok'" class="muted pad">
+            {{ sourcesOff ? '장소 검색이 아직 연결되지 않아 주변 가게를 불러올 수 없어요. 위 검색창에 이름을 적어 바로 기록할 수 있어요.' : '근처에서 찾은 곳이 없어요. 위 검색창에 이름을 적어 보세요.' }}
+          </p>
+
+          <template v-if="frequentRows.length">
+            <p class="group-label">자주 간 곳</p>
+            <button v-for="row in frequentRows" :key="row.key" class="plain-button row" @click="choose(row)">
+              <span class="row-main"><span class="row-name">{{ row.name }}</span></span>
+              <span class="muted">{{ rowMeta(row) }}</span>
+            </button>
+          </template>
+        </template>
+      </div>
+    </ion-content>
+
+    <!-- 2) 내용 (모두 선택 입력) -->
+    <template v-else>
+      <ion-content>
+        <div class="sheet-head">
+          <button v-if="!editing && !recordSheet.place && !recordSheet.candidate" class="plain-button icon-button" aria-label="장소 다시 고르기" @click="backToPick"><ion-icon :icon="chevronBack" /></button>
+          <div class="grow">
+            <h2>{{ nameEditable ? '새 장소' : name }}</h2>
+            <p class="muted">{{ editing ? '기록 고치기' : chosenPlace ? `${counts.get(chosenPlace.id) ?? 0}번 간 곳 · ${PLACE_TYPE_LABEL[type]}` : '처음 기록하는 곳' }}</p>
+          </div>
+          <button class="plain-button icon-button" aria-label="닫기" @click="closeRecord"><ion-icon :icon="closeOutline" /></button>
+        </div>
+
+        <div class="form">
+          <!-- 그룹이 둘 이상일 때만 묻는다. 기본값이 골라져 있어 그대로 저장하면 된다. -->
+          <div v-if="groups.multiple" class="field">
+            <span class="label">그룹</span>
+            <div class="chips">
+              <button v-for="g in groups.groups" :key="g.id" class="chip" :class="{ on: groupId === g.id }" :aria-pressed="groupId === g.id" @click="groupId = g.id">{{ g.name }}</button>
+            </div>
+          </div>
+          <label v-if="nameEditable" class="field">
+            <span class="label">장소 이름</span>
+            <input v-model="name" class="input" maxlength="80" placeholder="예: 시장 입구 떡볶이" />
+          </label>
+          <div v-if="typeEditable" class="field">
+            <span class="label">유형</span>
+            <div class="chips wrap">
+              <button v-for="t in PLACE_TYPES" :key="t" class="chip" :class="{ on: type === t }" :aria-pressed="type === t" @click="type = t">{{ PLACE_TYPE_LABEL[t] }}</button>
+            </div>
+          </div>
+
+          <div class="field">
+            <span class="label">언제 <span class="muted">{{ timeSummary }}</span></span>
+            <div class="chips">
+              <button v-for="option in times" :key="option.label" class="chip" :class="{ on: !customTime && timeLabel === option.label }" @click="pickTime(option)">{{ option.label }}</button>
+              <button class="chip" :class="{ on: customTime }" @click="customTime = true">직접 선택</button>
+            </div>
+            <input v-if="customTime" class="input" type="datetime-local" aria-label="먹은 일시" :value="toLocalInput(eatenAt)" :max="toLocalInput(new Date())" @change="setCustomTime(($event.target as HTMLInputElement).value)" />
+          </div>
+
+          <div class="field">
+            <span class="label">메뉴 <span class="muted">선택</span></span>
+            <div v-if="menuChips.length" class="chips wrap">
+              <button v-for="menu in menuChips" :key="menu" class="chip" :class="{ on: menus.includes(menu) }" :aria-pressed="menus.includes(menu)" @click="toggleMenu(menu)">{{ menu }}</button>
+            </div>
+            <div class="menu-add">
+              <input v-model="menuInput" class="input" maxlength="40" placeholder="새 메뉴 입력" enterkeyhint="done" @keydown.enter.prevent="addMenu()" />
+              <ion-button fill="outline" :disabled="!menuInput.trim()" @click="addMenu()">추가</ion-button>
+            </div>
+            <div v-if="menuSuggestions.length" class="chips">
+              <button v-for="menu in menuSuggestions" :key="menu" class="chip" @click="addMenu(menu)">{{ menu }}</button>
+            </div>
+          </div>
+
+          <div class="field">
+            <span class="label">별점 <span class="muted">선택</span></span>
+            <StarRating v-model="rating" />
+          </div>
+
+          <label class="field">
+            <span class="label">한 줄 메모 <span class="muted">선택</span></span>
+            <input v-model="memo" class="input" maxlength="200" placeholder="예: 점심 특선이 괜찮았음" />
+          </label>
+
+          <ion-button v-if="editing" fill="clear" color="danger" @click="remove">
+            <ion-icon slot="start" :icon="trashOutline" />이 기록 지우기
+          </ion-button>
+        </div>
+      </ion-content>
+      <!-- 저장 버튼은 엄지가 닿는 맨 아래에 고정한다. -->
+      <ion-footer class="save-bar">
+        <ion-button expand="block" size="large" :disabled="!canSave" @click="save">
+          {{ editing ? '고친 내용 저장' : '저장' }}
+        </ion-button>
+      </ion-footer>
+    </template>
+  </ion-modal>
+</template>
+
+<style scoped>
+.record-sheet { --border-radius: 20px 20px 0 0; --height: 92%; }
+.sheet-head { display: flex; align-items: center; gap: 8px; padding: 26px 16px 6px; }
+.sheet-head h2 { flex: 1; font-size: 20px; font-weight: 700; margin: 0; }
+.sheet-head p { margin: 2px 0 0; }
+.grow { flex: 1; min-width: 0; }
+.icon-button { width: 44px; height: 44px; display: grid; place-items: center; font-size: 26px; border-radius: 22px; }
+ion-searchbar { padding: 4px 10px; --border-radius: 12px; }
+
+.list { padding: 0 8px calc(24px + env(safe-area-inset-bottom)); }
+.group-label { font-size: 14px; font-weight: 700; color: var(--app-muted); margin: 14px 8px 4px; }
+.row { display: flex; flex-direction: column; justify-content: center; gap: 2px; width: 100%; min-height: 60px; padding: 8px; border-radius: 12px; }
+.row:active { background: var(--app-accent-soft); }
+.row-main { display: flex; align-items: center; gap: 8px; }
+.row-name { font-size: 17px; font-weight: 600; }
+.row.new .row-name, .row.new ion-icon { color: var(--ion-color-primary); }
+.row.new ion-icon { font-size: 22px; }
+.badge { font-size: 12px; font-weight: 700; color: var(--app-accent-text); background: var(--app-accent-soft); border-radius: 8px; padding: 2px 8px; }
+.notice { display: flex; align-items: center; gap: 12px; background: var(--app-accent-soft); border-radius: 12px; padding: 12px; margin: 8px; font-size: 15px; }
+.pad { padding: 12px 8px; margin: 0; }
+
+.form { display: grid; gap: 20px; padding: 10px 16px 24px; }
+.field { display: grid; gap: 8px; }
+.label { font-size: 15px; font-weight: 700; }
+.label .muted { font-weight: 400; margin-left: 6px; }
+.input { min-height: 48px; width: 100%; border: 1px solid var(--app-border); border-radius: 12px; padding: 0 14px; background: var(--app-card); color: inherit; font: inherit; }
+.input:focus { outline: 2px solid var(--ion-color-primary); outline-offset: -1px; }
+.menu-add { display: flex; gap: 8px; align-items: center; }
+.menu-add .input { flex: 1; min-width: 0; }
+.menu-add ion-button { flex: none; min-height: 48px; margin: 0; white-space: nowrap; }
+.save-bar { padding: 10px 16px calc(12px + env(safe-area-inset-bottom)); background: var(--ion-background-color); border-top: 1px solid var(--app-border); }
+.save-bar ion-button { margin: 0; }
+</style>

@@ -1,0 +1,236 @@
+<script setup lang="ts">
+import { computed, onMounted, ref, watch } from 'vue'
+import {
+  IonButton, IonButtons, IonContent, IonHeader, IonIcon, IonPage, IonRefresher, IonRefresherContent, IonSkeletonText, IonTitle, IonToolbar,
+} from '@ionic/vue'
+import { settingsOutline, star } from 'ionicons/icons'
+import { api } from '@/api'
+import { relativeDay } from '@/lib/datetime'
+import { findVisited, formatDistance, visitedPlaces } from '@/lib/places'
+import { PERIOD_LABEL, concentration, filterEats, rankPlaces, stalePlaces, type Period, type RankSort } from '@/lib/stats'
+import { currentPosition, locationChoice } from '@/services/location'
+import { locationIntro, openRecord, openRecordWith, recordAgain } from '@/services/recordSheet'
+import { useEatsStore } from '@/stores/eats'
+import ScopeChips from '@/components/ScopeChips.vue'
+import { useScope } from '@/services/scope'
+import { useFiltersStore } from '@/stores/filters'
+import { PLACE_TYPES, PLACE_TYPE_LABEL, type Candidate } from '@/types'
+
+const store = useEatsStore()
+const filters = useFiltersStore()
+const { group, scopedEats } = useScope()
+
+const PERIODS: Period[] = ['month', '3months', 'all']
+const SORTS: { value: RankSort; label: string }[] = [{ value: 'count', label: '횟수' }, { value: 'rating', label: '별점' }, { value: 'recent', label: '최근' }]
+
+const filtered = computed(() => filterEats(scopedEats.value, { period: filters.period, types: filters.types, now: new Date() }))
+const ranking = computed(() => rankPlaces(filtered.value, filters.sort))
+const insight = computed(() => concentration(ranking.value))
+const stale = computed(() => stalePlaces(rankPlaces(scopedEats.value), new Date()))
+
+const showAll = ref(false)
+const visibleRanking = computed(() => (showAll.value ? ranking.value : ranking.value.slice(0, 10)))
+watch(() => [filters.period, filters.types, filters.sort], () => { showAll.value = false })
+
+const insightText = computed(() => {
+  const c = insight.value
+  if (!c) return null
+  const period = filters.period === 'all' ? '지금까지' : filters.period === 'month' ? '이번 달' : '최근 3개월'
+  if (c.places <= 3) return { main: `${period} ${c.total}번, ${c.places}곳에서 먹었어요`, sub: c.total >= 3 ? '새로운 곳을 한 번 가 보는 건 어때요?' : '기록이 쌓이면 어디에 몰려 있는지 알려드려요.' }
+  return {
+    main: `${period} ${c.total}번 중 상위 3곳이 ${c.topCount}번 (${c.percent}%)`,
+    sub: c.percent >= 60 ? '같은 곳에 꽤 몰려 있어요.' : c.percent >= 40 ? '자주 가는 곳이 뚜렷한 편이에요.' : '여러 곳을 골고루 다니고 있어요.',
+  }
+})
+
+// 근처의 아직 안 가본 곳. 위치를 쓰기로 한 경우에만 찾는다.
+const unvisited = ref<Candidate[]>([])
+const unvisitedState = ref<'idle' | 'loading' | 'ok' | 'error'>('idle')
+async function loadUnvisited() {
+  if (locationChoice.value !== 'allowed') return
+  unvisitedState.value = 'loading'
+  const pos = await currentPosition()
+  if (!pos) { unvisitedState.value = 'idle'; return }
+  try {
+    const { candidates } = await api.nearby(pos, 500)
+    const mine = visitedPlaces(store.eats)
+    unvisited.value = candidates.filter((c) => !findVisited(c, mine)).slice(0, 5)
+    unvisitedState.value = 'ok'
+  } catch {
+    unvisitedState.value = 'error'
+  }
+}
+onMounted(loadUnvisited)
+watch(locationChoice, loadUnvisited)
+
+async function refresh(event: CustomEvent) {
+  await Promise.all([store.sync(), loadUnvisited()])
+  ;(event.target as HTMLIonRefresherElement).complete()
+}
+
+const rating = (value: number | null) => (value === null ? null : value.toFixed(1))
+</script>
+
+<template>
+  <ion-page>
+    <ion-header class="ion-no-border">
+      <ion-toolbar>
+        <ion-title>우리의 먹지도</ion-title>
+        <ion-buttons slot="end">
+          <ion-button router-link="/settings" aria-label="설정"><ion-icon slot="icon-only" :icon="settingsOutline" /></ion-button>
+        </ion-buttons>
+      </ion-toolbar>
+    </ion-header>
+
+    <ion-content>
+      <ion-refresher slot="fixed" @ion-refresh="refresh"><ion-refresher-content /></ion-refresher>
+      <div class="page">
+        <!-- 1. 전체/그룹 · 기간 · 유형 -->
+        <ScopeChips />
+        <div class="chips" aria-label="기간">
+          <button v-for="p in PERIODS" :key="p" class="chip" :class="{ on: filters.period === p }" :aria-pressed="filters.period === p" @click="filters.period = p">{{ PERIOD_LABEL[p] }}</button>
+          <span class="divider" aria-hidden="true" />
+          <button v-for="t in PLACE_TYPES" :key="t" class="chip" :class="{ on: filters.types.includes(t) }" :aria-pressed="filters.types.includes(t)" @click="filters.toggleType(t)">{{ PLACE_TYPE_LABEL[t] }}</button>
+        </div>
+
+        <div v-if="store.syncError" class="banner" role="alert">
+          <span class="grow">{{ store.syncError }}<template v-if="store.outbox.length"> 기록 {{ store.outbox.length }}건은 기기에 저장돼 있고, 연결되면 올라갑니다.</template></span>
+          <ion-button size="small" fill="outline" :disabled="store.syncing" @click="store.sync()">다시 시도</ion-button>
+        </div>
+
+        <!-- 첫 로딩: 스켈레톤 -->
+        <template v-if="store.firstLoading">
+          <div class="card" aria-busy="true"><ion-skeleton-text animated style="width: 70%; height: 22px" /><ion-skeleton-text animated style="width: 45%; height: 16px" /></div>
+          <div v-for="i in 4" :key="i" class="card rank skeleton"><ion-skeleton-text animated style="width: 55%; height: 20px" /><ion-skeleton-text animated style="width: 80%; height: 16px" /></div>
+        </template>
+
+        <!-- 기록이 하나도 없음 -->
+        <div v-else-if="scopedEats.length === 0" class="empty card">
+          <div class="emoji" aria-hidden="true">🍽️</div>
+          <h2>{{ group ? `${group.name}의 첫 기록을 남겨 보세요` : '첫 기록을 남겨 보세요' }}</h2>
+          <p>밖에서 먹을 때마다 기록하면<br />어디를 몇 번 갔는지 순위로 보여드려요.</p>
+          <ion-button size="large" @click="openRecord">먹은 것 기록하기</ion-button>
+        </div>
+
+        <template v-else>
+          <!-- 3. 인사이트 -->
+          <div v-if="insightText" class="card insight">
+            <strong>{{ insightText.main }}</strong>
+            <span>{{ insightText.sub }}</span>
+          </div>
+
+          <!-- 4. 많이 간 순 -->
+          <div class="section-head">
+            <h2 class="section-title">많이 간 곳</h2>
+            <div class="sort" role="group" aria-label="정렬">
+              <button v-for="s in SORTS" :key="s.value" :class="{ on: filters.sort === s.value }" :aria-pressed="filters.sort === s.value" @click="filters.sort = s.value">{{ s.label }}</button>
+            </div>
+          </div>
+
+          <div v-if="ranking.length === 0" class="empty card">
+            <h2>이 조건에 맞는 기록이 없어요</h2>
+            <p>기간이나 유형을 바꿔 보세요.</p>
+            <ion-button fill="outline" @click="filters.period = 'all'; filters.types = []">전체 보기</ion-button>
+          </div>
+
+          <ol class="ranking">
+            <li v-for="(item, index) in visibleRanking" :key="item.place.id" class="card rank">
+              <span class="no" :class="{ top: index < 3 }">{{ index + 1 }}</span>
+              <div class="body">
+                <div class="name">{{ item.place.name }}</div>
+                <div class="meta">
+                  <span>{{ PLACE_TYPE_LABEL[item.place.type] }}</span>
+                  <span><strong>{{ item.count }}번</strong></span>
+                  <span v-if="item.avgRating !== null" class="stars"><ion-icon :icon="star" aria-hidden="true" />{{ rating(item.avgRating) }}</span>
+                  <span>{{ relativeDay(item.lastEatenAt) }}</span>
+                </div>
+                <div v-if="item.topMenus.length" class="menus">{{ item.topMenus.slice(0, 3).join(' · ') }}</div>
+              </div>
+              <button class="again" :aria-label="`${item.place.name} 또 갔어요`" @click="recordAgain(item.place)">또<br />갔어요</button>
+            </li>
+          </ol>
+          <ion-button v-if="ranking.length > 10 && !showAll" expand="block" fill="clear" @click="showAll = true">{{ ranking.length - 10 }}곳 더 보기</ion-button>
+
+          <!-- 5. 안 간 지 오래된 곳 -->
+          <template v-if="stale.length">
+            <h2 class="section-title">안 간 지 오래된 곳</h2>
+            <ul class="simple">
+              <li v-for="item in stale" :key="item.place.id" class="card rank">
+                <div class="body">
+                  <div class="name">{{ item.place.name }}</div>
+                  <div class="meta"><span>{{ item.count }}번 갔던 곳</span><span>마지막 {{ relativeDay(item.lastEatenAt) }}</span></div>
+                </div>
+                <button class="again" :aria-label="`${item.place.name} 또 갔어요`" @click="recordAgain(item.place)">또<br />갔어요</button>
+              </li>
+            </ul>
+          </template>
+        </template>
+
+        <!-- 5. 근처의 아직 안 가본 곳 -->
+        <div>
+          <template v-if="locationChoice !== 'allowed'">
+            <h2 class="section-title">근처의 아직 안 가본 곳</h2>
+            <div class="card hint">
+              <span class="grow">위치를 켜면 주변에서 아직 안 가본 곳을 알려드려요.</span>
+              <ion-button fill="outline" @click="locationIntro.open = true">위치 켜기</ion-button>
+            </div>
+          </template>
+          <template v-else-if="unvisitedState === 'loading' || unvisited.length || unvisitedState === 'error'">
+            <h2 class="section-title">근처의 아직 안 가본 곳</h2>
+            <div v-if="unvisitedState === 'loading'" class="card" aria-busy="true"><ion-skeleton-text animated style="width: 60%; height: 18px" /><ion-skeleton-text animated style="width: 40%; height: 16px" /></div>
+            <div v-else-if="unvisitedState === 'error'" class="banner" role="alert">
+              <span class="grow">주변 장소를 불러오지 못했습니다.</span>
+              <ion-button size="small" fill="outline" @click="loadUnvisited">다시 시도</ion-button>
+            </div>
+            <ul v-else class="simple">
+              <li v-for="c in unvisited" :key="c.publicId ?? c.kakaoPlaceId ?? c.name" class="card rank">
+                <div class="body">
+                  <div class="name">{{ c.displayName ?? c.name }}</div>
+                  <div class="meta"><span>{{ PLACE_TYPE_LABEL[c.type] }}</span><span>{{ formatDistance(c.distance) }}</span></div>
+                </div>
+                <button class="again" :aria-label="`${c.name} 기록하기`" @click="openRecordWith(c)">가<br />봤어요</button>
+              </li>
+            </ul>
+          </template>
+        </div>
+      </div>
+    </ion-content>
+  </ion-page>
+</template>
+
+<style scoped>
+/* 아래 여백: 떠 있는 + 버튼이 마지막 항목을 가리지 않게 한다. */
+.page { max-width: 640px; margin: 0 auto; padding: 4px 16px 110px; }
+ion-title { font-weight: 800; font-size: 20px; }
+
+.divider { flex: none; width: 1px; background: var(--app-border); margin: 8px 2px; }
+
+.insight { display: grid; gap: 4px; background: var(--app-accent-soft); border-color: transparent; margin-top: 14px; }
+.insight strong { font-size: 18px; color: var(--app-accent-text); }
+.insight span { font-size: 15px; }
+
+.section-head { display: flex; align-items: flex-end; justify-content: space-between; }
+.sort { display: flex; margin-bottom: 6px; }
+.sort button { min-height: 44px; padding: 0 12px; border: 0; background: none; color: var(--app-muted); font: inherit; font-size: 15px; }
+.sort button.on { color: var(--ion-color-primary); font-weight: 700; }
+
+.ranking, .simple { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
+.rank { display: flex; align-items: center; gap: 12px; padding: 12px 12px 12px 14px; }
+.rank.skeleton { display: block; margin-top: 8px; }
+.no { flex: none; width: 28px; text-align: center; font-size: 18px; font-weight: 800; color: var(--app-muted); }
+.no.top { color: var(--ion-color-primary); }
+.body { flex: 1; min-width: 0; }
+.name { font-size: 17px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.meta { display: flex; flex-wrap: wrap; column-gap: 10px; font-size: 14px; color: var(--app-muted); margin-top: 2px; }
+.meta strong { color: var(--ion-text-color, inherit); }
+.stars { display: inline-flex; align-items: center; gap: 2px; }
+.stars ion-icon { color: var(--app-star); }
+.menus { font-size: 14px; margin-top: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.again {
+  flex: none; width: 60px; min-height: 52px; border-radius: 12px; border: 1px solid var(--ion-color-primary);
+  background: none; color: var(--ion-color-primary); font: inherit; font-size: 14px; font-weight: 700; line-height: 1.2;
+}
+.again:active { background: var(--app-accent-soft); }
+.hint { display: flex; align-items: center; gap: 12px; font-size: 15px; }
+.grow { flex: 1; }
+</style>
