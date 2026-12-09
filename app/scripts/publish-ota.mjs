@@ -47,7 +47,7 @@ if (!zip.getEntry('index.html')) throw new Error('zip 최상위에 index.html �
 zip.writeZip(otaDir + file)
 
 const checksum = createHash('sha256').update(readFileSync(otaDir + file)).digest('hex')
-writeFileSync(otaDir + 'latest.json', JSON.stringify({ buildId, file, checksum, minNativeBuild }, null, 2) + '\n')
+writeFileSync(otaDir + 'latest.json', JSON.stringify({ buildId, version: pkg.version, file, checksum, minNativeBuild }, null, 2) + '\n')
 
 const kb = Math.round(readFileSync(otaDir + file).length / 1024)
 console.log(`\nOTA 묶음을 만들었습니다: ${file} (${kb} KB), 필요한 설치본 versionCode ${minNativeBuild} 이상`)

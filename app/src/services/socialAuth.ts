@@ -11,6 +11,7 @@ import { Browser } from '@capacitor/browser'
 import { App } from '@capacitor/app'
 import { Capacitor } from '@capacitor/core'
 import { API_BASE_URL } from '@/api/client'
+import { callbackParams } from '@/lib/authCallback'
 
 export type SocialProvider = 'google' | 'kakao'
 
@@ -105,15 +106,7 @@ const startUrl = (provider: SocialProvider) => {
 
 /** 앱 딥링크(com.oureatmap.app://auth) 또는 같은 사이트의 웹 복귀 화면만 로그인 결과로 인정한다. */
 export function isAuthCallbackUrl(url: string): boolean {
-  try {
-    const parsed = new URL(url)
-    if (parsed.protocol === 'com.oureatmap.app:') {
-      return parsed.host === 'auth' && (parsed.pathname === '' || parsed.pathname === '/')
-    }
-    return parsed.origin === currentOrigin() && parsed.pathname === WEB_CALLBACK_PATH
-  } catch {
-    return false
-  }
+  return callbackParams(url, currentOrigin(), WEB_CALLBACK_PATH) !== null
 }
 
 // appUrlOpen 리스너는 App.vue 에 하나만 둔다. signInWith() 는 대기자만 등록해 두고,
@@ -136,12 +129,9 @@ export function consumeCallbackUrl(url: string): boolean {
 
 /** 딥링크/리다이렉트 URL 에서 토큰을 꺼낸다. 실패면 SocialAuthError 를 던진다. */
 export function readCallbackUrl(url: string): string {
-  if (!isAuthCallbackUrl(url)) throw new SocialAuthError('LOGIN_FAILED')
-  const parsed = new URL(url)
-  // 커스텀 스킴(com.oureatmap.app://auth?token=)은 search 가 비어있을 수 있어 hash 도 본다.
-  const params = parsed.searchParams.size > 0
-    ? parsed.searchParams
-    : new URLSearchParams(parsed.hash.replace(/^#/, ''))
+  // 주소는 lib/authCallback.ts 가 글자 그대로 읽는다(오래된 WebView 는 앱 전용 주소를 URL 객체로 제대로 못 읽는다).
+  const params = callbackParams(url, currentOrigin(), WEB_CALLBACK_PATH)
+  if (!params) throw new SocialAuthError('LOGIN_FAILED')
   const pending = JSON.parse(localStorage.getItem(LOGIN_STATE_KEY) || 'null')
   if (!pending || pending.expiresAt < Date.now() || pending.state !== params.get('state')) {
     throw new SocialAuthError('INVALID_STATE')

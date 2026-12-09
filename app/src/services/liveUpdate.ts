@@ -3,15 +3,17 @@
 // 흐름
 //   1) 앱이 켜지면 곧바로 confirmBundleReady() — "이 묶음이 정상적으로 떴다"고 알린다.
 //      10초 안에 알리지 못하면 플러그인이 이전 묶음으로 되돌린다(깨진 업데이트 방지).
-//   2) checkForUpdate() — 서버의 /ota/latest.json 을 보고 새 묶음이면 받아 둔다.
-//      체크섬(sha256)이 다르면 플러그인이 버린다.
-//   3) 받은 묶음은 앱이 뒤로 가거나 다시 켜질 때 적용된다. 쓰는 도중에는 화면이 바뀌지 않는다.
+//   2) checkForUpdate('now') — 켤 때. 새 묶음이 있으면 업데이트 화면(UpdateOverlay)에 버전과 진행률을 보이고,
+//      다 받으면 바로 새 묶음으로 바꾼다(화면이 한 번 다시 뜬다).
+//   3) checkForUpdate('later') — 쓰다가 앱으로 돌아올 때. 조용히 받아 두고, 앱이 뒤로 가거나 다시 켜질 때 적용한다.
+//      쓰는 도중에 화면이 바뀌지 않게 하기 위해서다.
+//   체크섬(sha256)이 다르면 플러그인이 묶음을 버린다.
 //
 // 네이티브가 바뀌는 변경(새 플러그인, 권한)은 OTA 로 못 보낸다. 스토어 업데이트가 필요하다.
 import { Capacitor } from '@capacitor/core'
 import { ref } from 'vue'
 import { API_BASE_URL } from '@/api/client'
-import { decideUpdate, parseLatest } from '@/lib/liveUpdate'
+import { decideUpdate, parseLatest, versionLabel } from '@/lib/liveUpdate'
 
 /** 이 화면 묶음을 빌드한 시각. vite.config.ts 가 넣는다. */
 export const BUILD_ID: string = __BUILD_ID__
@@ -21,8 +23,12 @@ const OTA_BASE = API_BASE_URL.replace(/\/api\/v\d+\/?$/, '') + '/ota'
 const isNative = () => Capacitor.isNativePlatform()
 const loadPlugin = async () => (await import('@capgo/capacitor-updater')).CapacitorUpdater
 
-/** 새 묶음을 받아 두었으면 그 buildId. 설정 화면에서 "다음에 켤 때 적용"을 알린다. */
-export const pendingBuildId = ref<string | null>(null)
+/** 받아 두고 아직 적용하지 않은 새 버전의 표시. 설정 화면에서 알린다. */
+export const pendingUpdate = ref<string | null>(null)
+
+/** 켤 때 진행 중인 업데이트. 값이 있으면 UpdateOverlay 가 화면을 덮는다. */
+export interface UpdateProgress { from: string; to: string; percent: number }
+export const updating = ref<UpdateProgress | null>(null)
 
 export async function confirmBundleReady(): Promise<void> {
   if (!isNative()) return
@@ -31,9 +37,13 @@ export async function confirmBundleReady(): Promise<void> {
 
 let checking = false
 
-export async function checkForUpdate(): Promise<void> {
+/**
+ * @param apply 'now' = 받는 동안 업데이트 화면을 보이고 바로 적용. 'later' = 조용히 받아 두고 다음에 적용.
+ */
+export async function checkForUpdate(apply: 'now' | 'later' = 'later'): Promise<void> {
   if (!isNative() || checking) return
   checking = true
+  let stopProgress = () => {}
   try {
     const response = await fetch(`${OTA_BASE}/latest.json`, { cache: 'no-store' })
     if (!response.ok) return // 올린 묶음이 없으면 404
@@ -45,13 +55,40 @@ export async function checkForUpdate(): Promise<void> {
     const failed = bundles.filter((b) => b.status === 'error').map((b) => b.version)
     if (decideUpdate(latest, BUILD_ID, Number(build), failed) !== 'update') return
 
+    const to = versionLabel(latest.version, latest.buildId)
+    if (apply === 'now') {
+      updating.value = { from: versionLabel(APP_VERSION, BUILD_ID), to, percent: 0 }
+      const listener = await updater.addListener('download', ({ percent }) => {
+        if (updating.value) updating.value = { ...updating.value, percent: Math.max(updating.value.percent, Math.min(100, Math.round(percent))) }
+      })
+      stopProgress = () => { void listener.remove() }
+    }
+
     const ready = bundles.find((b) => b.version === latest.buildId && (b.status === 'success' || b.status === 'pending'))
     const bundle = ready ?? await updater.download({ url: `${OTA_BASE}/${latest.file}`, version: latest.buildId, checksum: latest.checksum })
+
+    if (apply === 'now') {
+      if (updating.value) updating.value = { ...updating.value, percent: 100 }
+      await updater.set({ id: bundle.id }) // 화면이 새 묶음으로 다시 뜬다. 이 아래는 실행되지 않는다.
+      return
+    }
     await updater.next({ id: bundle.id })
-    pendingBuildId.value = latest.buildId
+    pendingUpdate.value = to
   } catch (error) {
-    console.warn('[ota] check', error) // 업데이트 확인 실패는 앱 사용을 막지 않는다
+    console.warn('[ota] check', error) // 업데이트 실패는 앱 사용을 막지 않는다. 지금 묶음으로 계속 쓴다.
   } finally {
+    stopProgress()
+    updating.value = null
     checking = false
   }
+}
+
+/** 개발 중 브라우저에서 업데이트 화면을 눈으로 확인한다. 주소에 ?otaDemo 를 붙인다. */
+export function startUpdateDemo(): void {
+  if (!import.meta.env.DEV || !new URLSearchParams(window.location.search).has('otaDemo')) return
+  updating.value = { from: versionLabel(APP_VERSION, BUILD_ID), to: versionLabel(APP_VERSION, '20261231010000'), percent: 0 }
+  const timer = setInterval(() => {
+    if (!updating.value || updating.value.percent >= 100) return clearInterval(timer)
+    updating.value = { ...updating.value, percent: updating.value.percent + 4 }
+  }, 250)
 }

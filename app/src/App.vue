@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { onMounted, onUnmounted, watch } from 'vue'
-import { IonApp, IonRouterOutlet, toastController, useBackButton, useIonRouter } from '@ionic/vue'
+import { IonApp, IonRouterOutlet, alertController, toastController, useBackButton, useIonRouter } from '@ionic/vue'
 import { App } from '@capacitor/app'
 import type { PluginListenerHandle } from '@capacitor/core'
 import { useRouter } from 'vue-router'
@@ -8,12 +8,13 @@ import { setUnauthorizedHandler } from '@/api/client'
 import { useAuthStore } from '@/stores/auth'
 import { useEatsStore } from '@/stores/eats'
 import { pendingInvite, setPendingInvite, useGroupsStore } from '@/stores/groups'
-import { consumeCallbackUrl, isAuthCallbackUrl, readCallbackUrl } from '@/services/socialAuth'
+import { SocialAuthError, consumeCallbackUrl, describeLoginError, isAuthCallbackUrl, readCallbackUrl } from '@/services/socialAuth'
 import { closeRecord, notifyError, notifyInfo, recordSheet, setNavigator } from '@/services/recordSheet'
 import { useFiltersStore } from '@/stores/filters'
 import { useWishesStore } from '@/stores/wishes'
 import { onSeasonAlertTap, rescheduleSeasonAlerts, seasonNotifyChoice } from '@/services/seasonNotify'
 import LocationIntro from '@/components/LocationIntro.vue'
+import UpdateOverlay from '@/components/UpdateOverlay.vue'
 
 const ionRouter = useIonRouter()
 const router = useRouter()
@@ -113,8 +114,11 @@ async function handleDeepLink(url: string) {
   try {
     await auth.applyToken(readCallbackUrl(url))
     router.replace('/tabs/home')
-  } catch {
-    // 실패 안내는 로그인 화면이 한다.
+  } catch (error) {
+    // 기다리던 로그인 화면이 없으므로(앱이 다시 켜졌거나 기다리다 그만둔 경우) 여기서 알린다.
+    if (error instanceof SocialAuthError && error.code === 'ACCESS_DENIED') return
+    const { title, message } = describeLoginError(error)
+    void alertController.create({ header: title, message, buttons: ['확인'] }).then((a) => a.present())
   }
 }
 
@@ -142,5 +146,7 @@ onUnmounted(() => {
     <ion-router-outlet />
     <!-- 위치 안내는 홈·기록 시트·설정 어디서든 띄우므로 앱에 하나만 둔다. -->
     <LocationIntro />
+    <!-- 켤 때 새 버전이 있으면 받는 동안 화면을 덮는다. -->
+    <UpdateOverlay />
   </ion-app>
 </template>

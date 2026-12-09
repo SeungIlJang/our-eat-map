@@ -1,9 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { buildLabel, decideUpdate, parseLatest } from '../src/lib/liveUpdate.ts'
+import { buildLabel, decideUpdate, parseLatest, versionLabel } from '../src/lib/liveUpdate.ts'
 
 const sum = 'a'.repeat(64)
-const latest = { buildId: '20261210090000', file: 'bundle-20261210090000.zip', checksum: sum, minNativeBuild: 2 }
+const latest = { buildId: '20261210090000', version: '0.1.0', file: 'bundle-20261210090000.zip', checksum: sum, minNativeBuild: 2 }
 
 test('서버 응답은 형식이 맞을 때만 받는다', () => {
   assert.deepEqual(parseLatest(latest), latest)
@@ -27,6 +27,10 @@ test('더 새 묶음이고 설치본이 받쳐 줄 때만 업데이트한다', (
 })
 
 test('빌드 표시', () => {
-  assert.equal(buildLabel('20261209153012'), '2026.12.09 15:30')
+  assert.equal(buildLabel('20261209153012', 0), '12.09 15:30')
+  assert.equal(buildLabel('20261209153012', 540), '12.10 00:30') // 한국 시간
   assert.equal(buildLabel('dev'), 'dev')
+  assert.equal(versionLabel('0.1.0', '20261209153012', 540), '0.1.0 (12.10 00:30)')
+  assert.equal(versionLabel('', '20261209153012', 540), '(12.10 00:30)')
+  assert.equal(parseLatest({ ...latest, version: '<b>' }).version, '')
 })
