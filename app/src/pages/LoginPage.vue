@@ -4,6 +4,8 @@ import { useRouter } from 'vue-router'
 import { IonButton, IonContent, IonIcon, IonPage, IonSpinner, alertController } from '@ionic/vue'
 import { chatbubbleEllipses, logoGoogle } from 'ionicons/icons'
 import { useAuthStore } from '@/stores/auth'
+import { APP_VERSION, BUILD_ID } from '@/services/liveUpdate'
+import { versionLabel } from '@/lib/liveUpdate'
 import { PROVIDER_LABEL, SocialAuthError, describeLoginError, getLastProvider, type SocialProvider } from '@/services/socialAuth'
 
 const router = useRouter()
@@ -63,6 +65,9 @@ async function run(kind: SocialProvider | 'dev', login: () => Promise<void>) {
             <span v-if="p === lastProvider" slot="end" class="recent">최근 사용</span>
           </ion-button>
 
+          <!-- 로그인 전에도 어떤 버전이 돌고 있는지 알 수 있게 한다(OTA 적용 확인, 문의 대응). -->
+          <p class="version">버전 {{ versionLabel(APP_VERSION, BUILD_ID) }}</p>
+
           <!-- 개발 중에만 보인다. 서버도 로컬 환경에서만 받아 준다. -->
           <div v-if="isDev" class="dev">
             <input v-model="devName" aria-label="개발용 로그인 이름" maxlength="40" />
@@ -82,6 +87,7 @@ h1 { font-size: 30px; font-weight: 800; margin: 12px 0 8px; }
 .hero p { color: var(--app-muted); font-size: 17px; margin: 0; }
 .actions { display: flex; flex-direction: column; gap: 10px; padding-bottom: calc(16px + env(safe-area-inset-bottom)); }
 .hint { text-align: center; margin: 0 0 4px; }
+.version { text-align: center; margin: 6px 0 0; font-size: 13px; color: var(--app-muted); }
 .kakao { --background: #fee500; --background-activated: #e6cf00; --color: #191600; }
 .recent { margin-left: 8px; padding: 3px 8px; border-radius: 999px; background: var(--ion-color-primary); color: var(--ion-color-primary-contrast); font-size: 12px; font-weight: 700; letter-spacing: 0; white-space: nowrap; }
 .dev { display: flex; gap: 8px; align-items: center; margin-top: 8px; }
