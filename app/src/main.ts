@@ -3,6 +3,7 @@ import { createPinia } from 'pinia'
 import { IonicVue } from '@ionic/vue'
 import App from './App.vue'
 import router from './router'
+import { checkForUpdate, confirmBundleReady } from './services/liveUpdate'
 
 import '@ionic/vue/css/core.css'
 import '@ionic/vue/css/normalize.css'
@@ -15,3 +16,8 @@ import './theme/variables.css'
 
 const app = createApp(App).use(IonicVue).use(createPinia()).use(router)
 router.isReady().then(() => app.mount('#app'))
+
+// OTA: 묶음이 정상적으로 떴다고 먼저 알리고(늦으면 이전 묶음으로 되돌려진다), 그 다음 새 묶음을 확인한다.
+void confirmBundleReady().then(checkForUpdate)
+// 앱으로 돌아올 때도 확인한다. 받은 묶음은 그다음에 뒤로 가거나 다시 켤 때 적용된다.
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') void checkForUpdate() })

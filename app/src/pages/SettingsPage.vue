@@ -7,6 +7,8 @@ import { relativeDay, timeOfDay } from '@/lib/datetime'
 import { locationChoice, setLocationChoice } from '@/services/location'
 import { locationIntro, notifyError } from '@/services/recordSheet'
 import { forgetLastProvider } from '@/services/socialAuth'
+import { APP_VERSION, BUILD_ID, pendingBuildId } from '@/services/liveUpdate'
+import { buildLabel } from '@/lib/liveUpdate'
 import { useAuthStore } from '@/stores/auth'
 import { useEatsStore } from '@/stores/eats'
 import { useWishesStore } from '@/stores/wishes'
@@ -97,6 +99,12 @@ async function deleteAccount() {
             <div v-if="store.syncError" class="error" role="alert">{{ store.syncError }}</div>
           </div>
           <ion-button fill="outline" :disabled="store.syncing" @click="store.sync()">지금 동기화</ion-button>
+        </div>
+
+        <div class="card">
+          <div class="label">버전</div>
+          <div class="muted">{{ APP_VERSION }} · {{ buildLabel(BUILD_ID) }}</div>
+          <div v-if="pendingBuildId" class="muted">새 버전을 받아 두었어요. 앱을 다시 켜면 적용됩니다.</div>
         </div>
 
         <div class="card muted">자동 체류 감지(한 곳에 오래 머물면 알림)는 다음 단계에 추가됩니다.</div>

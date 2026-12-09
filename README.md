@@ -80,3 +80,17 @@ npm run dev                        # http://localhost:5173 → "개발용 로그
 - `app/assets/` 의 `icon-only.png`, `icon-foreground.png`, `icon-background.png`(각 1024)가 안드로이드 아이콘의 재료다.
   `android/` 를 만든 뒤 `npx @capacitor/assets generate --android` 로 크기별 파일을 만든다.
 - `app/assets/play-store-512.png` 는 Play Console 에 올리는 512 아이콘이다.
+
+## OTA (화면 묶음 무선 업데이트)
+
+스토어를 거치지 않고 앱 화면(HTML·JS·CSS)만 새로 내보낸다. 플러그인은 `@capgo/capacitor-updater` 8.x 를 수동 모드로 쓰고,
+묶음은 우리 Worker 의 `/ota/` 에서 받는다. Capgo 클라우드는 쓰지 않고 기기 통계도 보내지 않는다.
+
+- 내보내기: `cd app && node scripts/publish-ota.mjs` → `cd ../worker && npm run deploy`
+- 폰은 앱을 켜거나 앱으로 돌아올 때 `/ota/latest.json` 을 보고, 자기 묶음보다 새것이면 받아 둔다(sha256 확인).
+  받은 묶음은 앱이 뒤로 가거나 다시 켜질 때 적용된다. 새 묶음이 10초 안에 뜨지 못하면 이전 묶음으로 되돌아간다.
+- 설정 화면의 "버전"에 지금 돌고 있는 묶음의 빌드 시각(UTC)이 나온다.
+- OTA 로 못 보내는 것: 새 플러그인, 권한, 아이콘 등 네이티브 변경. AAB 를 새로 올린다.
+  새 화면 묶음이 새 네이티브를 요구하면 `--min-native=<versionCode>` 로 예전 설치본이 받지 않게 한다.
+- `worker/public/ota/` 는 git 에 올리지 않는다. 다른 PC 에서 서버를 배포하면 묶음이 빠지므로 그 PC 에서 먼저 묶음을 만든다.
+- OTA 는 이 플러그인이 들어간 AAB 를 설치한 폰부터 동작한다.

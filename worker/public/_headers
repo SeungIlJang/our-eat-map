@@ -1,0 +1,4 @@
+# 앱(WebView, https://localhost)이 최신 묶음 정보를 읽을 수 있게 한다. 묶음은 공개 파일이다.
+/ota/*
+  Access-Control-Allow-Origin: *
+  Cache-Control: no-cache

@@ -13,3 +13,6 @@ client_secret*.json
 *.keystore
 *.jks
 keystore.properties
+
+# OTA 묶음. app/scripts/publish-ota.mjs 가 만든다.
+worker/public/ota/
