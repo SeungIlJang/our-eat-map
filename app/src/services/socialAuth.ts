@@ -12,6 +12,7 @@ import { App } from '@capacitor/app'
 import { Capacitor } from '@capacitor/core'
 import { API_BASE_URL } from '@/api/client'
 import { callbackParams } from '@/lib/authCallback'
+import { maskUrl, trace } from '@/services/loginTrace'
 
 export type SocialProvider = 'google' | 'kakao'
 
@@ -134,12 +135,25 @@ export function readCallbackUrl(url: string): string {
   if (!params) throw new SocialAuthError('LOGIN_FAILED')
   const pending = JSON.parse(localStorage.getItem(LOGIN_STATE_KEY) || 'null')
   if (!pending || pending.expiresAt < Date.now() || pending.state !== params.get('state')) {
+    trace('결과 확인 실패(INVALID_STATE)', {
+      저장된요청: pending ? '있음' : '없음',
+      만료: pending ? pending.expiresAt < Date.now() : null,
+      보낸state: pending ? String(pending.state).slice(0, 6) : null,
+      받은state: String(params.get('state') ?? '').slice(0, 6) || null,
+    })
     throw new SocialAuthError('INVALID_STATE')
   }
   const error = params.get('error')
-  if (error) throw new SocialAuthError(error, params.get('detail') ?? undefined)
+  if (error) {
+    trace('서버가 오류를 돌려줌', { error, detail: params.get('detail') })
+    throw new SocialAuthError(error, params.get('detail') ?? undefined)
+  }
   const token = params.get('token')
-  if (!token) throw new SocialAuthError('LOGIN_FAILED')
+  if (!token) {
+    trace('결과에 토큰이 없음', { 받은항목: [...params.keys()] })
+    throw new SocialAuthError('LOGIN_FAILED')
+  }
+  trace('결과 확인 성공', `토큰 ${token.length}자`)
   return token
 }
 
@@ -154,13 +168,15 @@ export async function signInWith(provider: SocialProvider): Promise<string> {
     return new Promise<string>(() => {})
   }
 
-  const closeListener = await Browser.addListener('browserFinished', () => handleCancel())
+  trace('로그인 시작', provider)
+  const closeListener = await Browser.addListener('browserFinished', () => { trace('브라우저 창 닫힘 신호'); handleCancel() })
   // 브라우저에서 앱으로 결과가 넘어오지 않은 채 사용자가 앱으로 돌아온 경우(다른 앱을 거쳐 돌아옴, 브라우저가 앱 열기를 막음).
   // 결과는 앱이 앞으로 나오는 순간 함께 도착하므로, 잠깐 기다려도 없으면 취소로 보고 버튼을 다시 누를 수 있게 한다.
   let resumeTimer: ReturnType<typeof setTimeout> | null = null
   const resumeListener = await App.addListener('appStateChange', ({ isActive }) => {
+    trace(isActive ? '앱이 앞으로 나옴' : '앱이 뒤로 감')
     if (resumeTimer) clearTimeout(resumeTimer)
-    resumeTimer = isActive ? setTimeout(() => handleCancel(), RESUME_GRACE_MS) : null
+    resumeTimer = isActive ? setTimeout(() => { trace(`앱으로 돌아온 뒤 ${RESUME_GRACE_MS / 1000}초 동안 결과가 오지 않음 → 기다리기 중단`); handleCancel() }, RESUME_GRACE_MS) : null
   })
 
   // TypeScript 함수 타입의 매개변수를 core ESLint가 값 변수로 오인한다.
@@ -181,6 +197,7 @@ export async function signInWith(provider: SocialProvider): Promise<string> {
   function handleUrl(url: string) {
     if (!isAuthCallbackUrl(url)) return
     if (!settle || !failWith) return
+    trace('기다리던 로그인이 결과를 받음')
     const resolveFn = settle
     const rejectFn = failWith
     void cleanup()
@@ -208,7 +225,9 @@ export async function signInWith(provider: SocialProvider): Promise<string> {
 
   try {
     await Browser.open({ url: startUrl(provider), presentationStyle: 'popover' })
+    trace('브라우저 창 열림')
   } catch (error) {
+    trace('브라우저 창 열기 실패', error)
     await cleanup()
     throw error
   }

@@ -6,6 +6,7 @@ import { chatbubbleEllipses, logoGoogle } from 'ionicons/icons'
 import { useAuthStore } from '@/stores/auth'
 import { APP_VERSION, BUILD_ID } from '@/services/liveUpdate'
 import { versionLabel } from '@/lib/liveUpdate'
+import { clearTrace, loginTrace, trace, traceHeader } from '@/services/loginTrace'
 import { PROVIDER_LABEL, SocialAuthError, describeLoginError, getLastProvider, type SocialProvider } from '@/services/socialAuth'
 
 const router = useRouter()
@@ -22,13 +23,28 @@ const providers: SocialProvider[] = lastProvider === 'google' ? ['google', 'kaka
 const pending = ref<SocialProvider | 'dev' | null>(null)
 const devName = ref('테스트')
 
+// 로그인 진단: 어느 단계에서 멈추는지 화면에서 바로 본다. 비밀 값은 남기지 않는다(services/loginTrace.ts).
+const header = traceHeader(versionLabel(APP_VERSION, BUILD_ID))
+const copied = ref(false)
+async function copyTrace() {
+  try {
+    await navigator.clipboard.writeText([header, ...loginTrace.value].join('\n'))
+    copied.value = true
+    setTimeout(() => { copied.value = false }, 2000)
+  } catch {
+    copied.value = false
+  }
+}
+
 async function run(kind: SocialProvider | 'dev', login: () => Promise<void>) {
   if (pending.value) return
   pending.value = kind
   try {
     await login()
+    trace('홈으로 이동')
     router.replace('/tabs/home')
   } catch (e) {
+    trace('로그인 끝(실패 또는 취소)', e instanceof SocialAuthError ? e.code : e)
     // 사용자가 직접 취소한 경우는 오류로 알리지 않는다.
     if (e instanceof SocialAuthError && e.code === 'ACCESS_DENIED') return
     const { title, message } = describeLoginError(e)
@@ -68,6 +84,19 @@ async function run(kind: SocialProvider | 'dev', login: () => Promise<void>) {
           <!-- 로그인 전에도 어떤 버전이 돌고 있는지 알 수 있게 한다(OTA 적용 확인, 문의 대응). -->
           <p class="version">버전 {{ versionLabel(APP_VERSION, BUILD_ID) }}</p>
 
+          <section v-if="loginTrace.length" class="trace" aria-label="로그인 진단">
+            <div class="trace-head">
+              <strong>로그인 진단</strong>
+              <span class="grow" />
+              <button type="button" @click="copyTrace">{{ copied ? '복사됨' : '복사' }}</button>
+              <button type="button" @click="clearTrace">지우기</button>
+            </div>
+            <p class="trace-env">{{ header }}</p>
+            <ol>
+              <li v-for="(line, i) in loginTrace.slice(-30)" :key="i">{{ line }}</li>
+            </ol>
+          </section>
+
           <!-- 개발 중에만 보인다. 서버도 로컬 환경에서만 받아 준다. -->
           <div v-if="isDev" class="dev">
             <input v-model="devName" aria-label="개발용 로그인 이름" maxlength="40" />
@@ -88,6 +117,13 @@ h1 { font-size: 30px; font-weight: 800; margin: 12px 0 8px; }
 .actions { display: flex; flex-direction: column; gap: 10px; padding-bottom: calc(16px + env(safe-area-inset-bottom)); }
 .hint { text-align: center; margin: 0 0 4px; }
 .version { text-align: center; margin: 6px 0 0; font-size: 13px; color: var(--app-muted); }
+.trace { margin-top: 6px; padding: 10px 12px; border: 1px solid var(--app-border); border-radius: 12px; background: var(--app-card); font-size: 12px; text-align: left; }
+.trace-head { display: flex; align-items: center; gap: 6px; font-size: 13px; }
+.trace-head .grow { flex: 1; }
+.trace-head button { min-height: 44px; padding: 0 12px; border: 1px solid var(--app-border); border-radius: 10px; background: none; color: var(--ion-color-primary); font: inherit; font-weight: 700; }
+.trace-env { margin: 4px 0 6px; color: var(--app-muted); }
+.trace ol { margin: 0; padding: 0; list-style: none; max-height: 220px; overflow-y: auto; font-family: ui-monospace, Menlo, Consolas, monospace; line-height: 1.5; overflow-wrap: anywhere; }
+.trace li + li { border-top: 1px dashed var(--app-border); }
 .kakao { --background: #fee500; --background-activated: #e6cf00; --color: #191600; }
 .recent { margin-left: 8px; padding: 3px 8px; border-radius: 999px; background: var(--ion-color-primary); color: var(--ion-color-primary-contrast); font-size: 12px; font-weight: 700; letter-spacing: 0; white-space: nowrap; }
 .dev { display: flex; gap: 8px; align-items: center; margin-top: 8px; }

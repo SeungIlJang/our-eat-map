@@ -9,6 +9,7 @@ import { useAuthStore } from '@/stores/auth'
 import { useEatsStore } from '@/stores/eats'
 import { pendingInvite, setPendingInvite, useGroupsStore } from '@/stores/groups'
 import { SocialAuthError, consumeCallbackUrl, describeLoginError, isAuthCallbackUrl, readCallbackUrl } from '@/services/socialAuth'
+import { maskUrl, trace } from '@/services/loginTrace'
 import { closeRecord, notifyError, notifyInfo, recordSheet, setNavigator } from '@/services/recordSheet'
 import { useFiltersStore } from '@/stores/filters'
 import { useWishesStore } from '@/stores/wishes'
@@ -105,16 +106,20 @@ let stopAlertTap = () => {}
 let lastHandledUrl = ''
 
 async function handleDeepLink(url: string) {
+  trace('앱이 주소를 받음', maskUrl(url))
   // 초대 링크: com.oureatmap.app://join?code=XXXX
   const invite = /^com\.oureatmap\.app:\/\/join\b.*[?&]code=([^&#]+)/i.exec(url)
   if (invite) { setPendingInvite(decodeURIComponent(invite[1])); router.replace('/tabs/groups'); return }
-  if (!isAuthCallbackUrl(url) || url === lastHandledUrl) return
+  if (!isAuthCallbackUrl(url)) return void trace('로그인 결과 주소가 아니라서 넘김')
+  if (url === lastHandledUrl) return void trace('이미 처리한 주소라서 넘김')
   lastHandledUrl = url
   if (consumeCallbackUrl(url)) return
+  trace('기다리는 로그인이 없어 앱이 직접 처리')
   try {
     await auth.applyToken(readCallbackUrl(url))
     router.replace('/tabs/home')
   } catch (error) {
+    trace('직접 처리 실패', error)
     // 기다리던 로그인 화면이 없으므로(앱이 다시 켜졌거나 기다리다 그만둔 경우) 여기서 알린다.
     if (error instanceof SocialAuthError && error.code === 'ACCESS_DENIED') return
     const { title, message } = describeLoginError(error)
@@ -125,12 +130,27 @@ async function handleDeepLink(url: string) {
 onMounted(async () => {
   window.addEventListener('online', syncNow)
   document.addEventListener('visibilitychange', syncNow)
-  // 시즌 알림을 누르면 먹자 탭의 시즌먹자로 간다.
-  stopAlertTap = await onSeasonAlertTap(() => { localStorage.setItem('oem_wish_tab', 'season'); router.replace('/tabs/wish') })
-  urlListener = await App.addListener('appUrlOpen', ({ url }) => void handleDeepLink(url))
+  // 로그인 결과(딥링크)를 받는 리스너를 가장 먼저 건다. 다른 준비가 실패하거나 늦어져도 로그인은 되어야 한다.
+  // (전에는 알림 리스너 다음에 걸어서, 알림 쪽이 멈추면 로그인 결과를 받을 곳이 없었다)
+  try {
+    urlListener = await App.addListener('appUrlOpen', ({ url }) => void handleDeepLink(url))
+    trace('주소 받을 준비 됨')
+  } catch (error) {
+    trace('주소 받을 준비 실패', error)
+  }
   // 앱이 꺼진 상태에서 딥링크로 켜지면 리스너를 걸기 전에 이벤트가 지나간다.
-  const launch = await App.getLaunchUrl()
-  if (launch?.url) await handleDeepLink(launch.url)
+  try {
+    const launch = await App.getLaunchUrl()
+    if (launch?.url) await handleDeepLink(launch.url)
+  } catch (error) {
+    trace('시작 주소 확인 실패', error)
+  }
+  // 시즌 알림을 누르면 먹자 탭의 시즌먹자로 간다.
+  try {
+    stopAlertTap = await onSeasonAlertTap(() => { localStorage.setItem('oem_wish_tab', 'season'); router.replace('/tabs/wish') })
+  } catch (error) {
+    trace('알림 준비 실패', error)
+  }
 })
 
 onUnmounted(() => {

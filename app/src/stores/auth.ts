@@ -1,5 +1,6 @@
 import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
+import { trace } from '@/services/loginTrace'
 import { api } from '@/api'
 import { clearToken, getToken, setToken } from '@/api/client'
 import { markLoginSucceeded, signInWith, type SocialProvider } from '@/services/socialAuth'
@@ -25,9 +26,12 @@ export const useAuthStore = defineStore('auth', () => {
     setToken(value)
     token.value = value
     try {
+      trace('내 정보 요청')
       await fetchMe()
+      trace('내 정보 받음 → 로그인 완료')
       markLoginSucceeded()
     } catch (error) {
+      trace('내 정보 요청 실패', error)
       logout()
       throw error
     }
