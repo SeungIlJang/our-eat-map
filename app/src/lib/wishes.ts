@@ -66,3 +66,44 @@ export function laterList(wishes: Wish[]): { open: Wish[]; done: Wish[] } {
     done: later.filter((w) => w.doneAt).sort((a, b) => Date.parse(b.doneAt!) - Date.parse(a.doneAt!)),
   }
 }
+
+export interface SeasonAlert { id: number; at: Date; month: number; titles: string[] }
+
+/**
+ * 시즌 알림 계획: 철이 시작하는 달 1일 오전 10시에 "이번 달부터 먹을 철"을 알린다.
+ * 같은 달에 시작하는 것은 알림 하나로 묶는다. 앱을 오래 안 열어도 오도록 앞으로 2번(올해·내년)치를 잡아 둔다.
+ * 1년 내내인 것은 시작이 없으므로 알리지 않는다.
+ */
+export function seasonAlerts(wishes: Wish[], now: Date, times = 2): SeasonAlert[] {
+  const byMonth = new Map<number, string[]>()
+  for (const wish of wishes) {
+    if (wish.kind !== 'season') continue
+    const set = new Set(wish.months)
+    if (set.size === 0 || set.size === 12) continue
+    for (const month of set) {
+      if (set.has(prev(month))) continue // 철의 첫 달만
+      const titles = byMonth.get(month) ?? []
+      if (!titles.includes(wish.title)) titles.push(wish.title)
+      byMonth.set(month, titles)
+    }
+  }
+  const alerts: SeasonAlert[] = []
+  for (const [month, titles] of byMonth) {
+    let made = 0
+    for (let year = now.getFullYear(); made < times; year++) {
+      const at = new Date(year, month - 1, 1, 10, 0, 0)
+      if (at.getTime() <= now.getTime()) continue
+      // 알림 번호는 "해+달"로 정해 두어, 다시 예약해도 같은 알림이 겹치지 않는다.
+      alerts.push({ id: 7_000_000 + (year % 100) * 100 + month, at, month, titles })
+      made += 1
+    }
+  }
+  return alerts.sort((a, b) => a.at.getTime() - b.at.getTime())
+}
+
+/** 알림 문구: "방어회, 굴 먹을 철이에요" / 많으면 "방어회, 굴, 과메기 외 2개". */
+export function seasonAlertText(alert: SeasonAlert): { title: string; body: string } {
+  const shown = alert.titles.slice(0, 3).join(', ')
+  const rest = alert.titles.length - 3
+  return { title: `${alert.month}월, 시즌먹자`, body: `${shown}${rest > 0 ? ` 외 ${rest}개` : ''} 먹을 철이에요` }
+}

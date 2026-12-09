@@ -9,10 +9,17 @@ import { locationIntro, notifyError } from '@/services/recordSheet'
 import { forgetLastProvider } from '@/services/socialAuth'
 import { useAuthStore } from '@/stores/auth'
 import { useEatsStore } from '@/stores/eats'
+import { useWishesStore } from '@/stores/wishes'
+import { canNotify, seasonNotifyChoice, turnOffSeasonNotify, turnOnSeasonNotify } from '@/services/seasonNotify'
 
 const router = useRouter()
 const auth = useAuthStore()
 const store = useEatsStore()
+
+async function enableNotify() {
+  const result = await turnOnSeasonNotify(useWishesStore().wishes)
+  if (result === 'denied') void notifyError('알림 권한이 꺼져 있어요. 폰 설정 → 앱 → 우리의 먹지도 → 알림에서 허용해 주세요.')
+}
 
 const syncText = computed(() => {
   if (store.syncing) return '동기화하는 중…'
@@ -72,6 +79,15 @@ async function deleteAccount() {
           </div>
           <ion-button v-if="locationChoice === 'allowed'" fill="outline" color="medium" @click="setLocationChoice('later')">끄기</ion-button>
           <ion-button v-else fill="outline" @click="locationIntro.open = true">켜기</ion-button>
+        </div>
+
+        <div class="card row">
+          <div class="grow">
+            <div class="label">시즌 알림</div>
+            <div class="muted">{{ seasonNotifyChoice === 'on' ? '시즌먹자의 철이 시작되는 달 1일 오전에 알려드려요.' : '꺼져 있어요. 켜면 철이 시작될 때 알려드려요.' }}<template v-if="!canNotify"> 실제 알림은 폰 앱에서 옵니다.</template></div>
+          </div>
+          <ion-button v-if="seasonNotifyChoice === 'on'" fill="outline" color="medium" @click="turnOffSeasonNotify()">끄기</ion-button>
+          <ion-button v-else fill="outline" @click="enableNotify">켜기</ion-button>
         </div>
 
         <div class="card row">

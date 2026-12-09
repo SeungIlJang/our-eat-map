@@ -56,3 +56,30 @@ test('담에먹자 순서: 안 먹은 것은 최근에 올린 순, 먹은 것은
   assert.deepEqual(open.map((w) => w.id), ['new', 'old'])
   assert.deepEqual(done.map((w) => w.id), ['ate'])
 })
+
+test('시즌 알림: 철의 첫 달 1일 오전 10시, 같은 달은 하나로 묶고 2번치를 잡는다', async () => {
+  const { seasonAlerts, seasonAlertText } = await import('../src/lib/wishes.ts')
+  const alerts = seasonAlerts([
+    wish({ id: 'a', title: '방어회', months: [11, 12, 1, 2] }),
+    wish({ id: 'b', title: '굴', months: [11, 12] }),
+    wish({ id: 'c', title: '콩국수', months: [7, 8] }),
+    wish({ id: 'd', title: '김밥', months: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12] }), // 1년 내내: 알리지 않는다
+    wish({ id: 'e', kind: 'later', title: '곱창', months: [] }),
+  ], at(2026, 12, 9))
+  assert.deepEqual(alerts.map((a) => [a.at.getFullYear(), a.at.getMonth() + 1, a.at.getDate(), a.at.getHours(), a.titles.join('+')]), [
+    [2027, 7, 1, 10, '콩국수'],
+    [2027, 11, 1, 10, '방어회+굴'],
+    [2028, 7, 1, 10, '콩국수'],
+    [2028, 11, 1, 10, '방어회+굴'],
+  ])
+  assert.equal(new Set(alerts.map((a) => a.id)).size, 4)
+  assert.deepEqual(seasonAlertText(alerts[1]), { title: '11월, 시즌먹자', body: '방어회, 굴 먹을 철이에요' })
+})
+
+test('시즌 알림: 떨어진 철이 둘이면 각각 알리고, 이미 지난 이번 달 1일은 건너뛴다', async () => {
+  const { seasonAlerts, seasonAlertText } = await import('../src/lib/wishes.ts')
+  const alerts = seasonAlerts([wish({ title: '주꾸미', months: [3, 4, 9, 10] })], at(2026, 3, 2), 1)
+  assert.deepEqual(alerts.map((a) => [a.at.getFullYear(), a.at.getMonth() + 1]), [[2026, 9], [2027, 3]])
+  const many = seasonAlerts(['가', '나', '다', '라', '마'].map((t) => wish({ id: t, title: t, months: [5] })), at(2026, 1), 1)
+  assert.equal(seasonAlertText(many[0]).body, '가, 나, 다 외 2개 먹을 철이에요')
+})

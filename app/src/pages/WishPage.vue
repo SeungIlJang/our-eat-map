@@ -4,8 +4,10 @@
 //  - 시즌먹자: "이때는 이거 꼭 먹어야 해". 먹는 달을 골라 두면 그 철에 맨 위로 올라오고 홈에도 뜬다. 해마다 돌아온다.
 // 둘 다 그룹의 목록이다(구성원이 함께 올리고 본다).
 import { computed, nextTick, ref } from 'vue'
-import { IonButton, IonContent, IonFooter, IonHeader, IonIcon, IonModal, IonPage, IonRefresher, IonRefresherContent, IonSkeletonText, IonTitle, IonToolbar } from '@ionic/vue'
-import { add, checkmark, chevronDown, chevronUp } from 'ionicons/icons'
+import { IonButton, IonContent, IonFooter, IonHeader, IonIcon, IonModal, IonPage, IonRefresher, IonRefresherContent, IonSkeletonText, IonTitle, IonToolbar, alertController, onIonViewWillEnter } from '@ionic/vue'
+import { add, checkmark, chevronDown, chevronUp, notificationsOffOutline, notificationsOutline } from 'ionicons/icons'
+import { notifyError, notifyInfo } from '@/services/recordSheet'
+import { seasonNotifyChoice, turnOnSeasonNotify } from '@/services/seasonNotify'
 import ScopeChips from '@/components/ScopeChips.vue'
 import { relativeDay } from '@/lib/datetime'
 import { laterList, seasonLabel, seasonList } from '@/lib/wishes'
@@ -25,6 +27,29 @@ const scoped = useScopedWishes()
 const TAB_KEY = 'oem_wish_tab'
 const tab = ref<WishKind>(localStorage.getItem(TAB_KEY) === 'season' ? 'season' : 'later')
 const setTab = (kind: WishKind) => { tab.value = kind; localStorage.setItem(TAB_KEY, kind) }
+// 알림을 눌러 들어오면 시즌먹자를 보여 준다(App.vue 가 TAB_KEY 를 바꿔 둔다).
+onIonViewWillEnter(() => { tab.value = localStorage.getItem(TAB_KEY) === 'season' ? 'season' : 'later' })
+
+// ── 시즌 알림 ──
+async function enableNotify() {
+  const result = await turnOnSeasonNotify(store.wishes)
+  if (result === 'denied') void notifyError('알림 권한이 꺼져 있어요. 폰 설정 → 앱 → 우리의 먹지도 → 알림에서 허용해 주세요.')
+  else if (result === 'web') void notifyInfo('알림을 켰어요. 실제 알림은 폰 앱에서 옵니다.')
+  else void notifyInfo('철이 시작되는 달 1일 오전에 알려드릴게요')
+}
+/** 시즌먹자를 처음 올릴 때 한 번, 왜 필요한지 설명하고 나서 묻는다(폰의 권한 창은 "알림 받기"를 누른 뒤에 뜬다). */
+async function askNotifyOnce() {
+  if (seasonNotifyChoice.value !== null) return
+  const alert = await alertController.create({
+    header: '철이 되면 알려드릴까요?',
+    message: '시즌먹자의 철이 시작되는 달 1일 오전에 폰 알림으로 알려드려요. 설정에서 언제든 끌 수 있어요.',
+    buttons: [{ text: '괜찮아요', role: 'cancel' }, { text: '알림 받기', role: 'confirm' }],
+  })
+  await alert.present()
+  const { role } = await alert.onDidDismiss()
+  if (role === 'confirm') await enableNotify()
+  else if (role === 'cancel') { seasonNotifyChoice.value = 'off'; localStorage.setItem('oem_season_notify', 'off') }
+}
 
 const now = ref(new Date())
 const later = computed(() => laterList(scoped.value))
@@ -94,6 +119,7 @@ function submit() {
     groups.use(base.groupId)
   }
   sheet.value.open = false
+  if (kind === 'season' && !editing) void askNotifyOnce()
 }
 
 function removeEditing() {
@@ -178,7 +204,12 @@ function removeEditing() {
             <p>철마다 챙겨 먹는 것을 적어 두세요.<br />그 달이 되면 맨 위와 홈에 알려드려요.</p>
             <ion-button size="large" @click="openNew('season')">시즌먹자 올리기</ion-button>
           </div>
-          <ul v-else>
+          <template v-else>
+          <button class="plain-button notify" :class="{ on: seasonNotifyChoice === 'on' }" :disabled="seasonNotifyChoice === 'on'" @click="enableNotify">
+            <ion-icon :icon="seasonNotifyChoice === 'on' ? notificationsOutline : notificationsOffOutline" aria-hidden="true" />
+            <span>{{ seasonNotifyChoice === 'on' ? '철이 시작되는 달 1일에 알려드려요' : '철이 되면 알림 받기' }}</span>
+          </button>
+          <ul>
             <li v-for="v in season" :key="v.wish.id" class="card item" :class="{ done: v.done, off: !v.inSeason }">
               <button class="plain-button body" :aria-label="`${v.wish.title} 고치기`" @click="openEdit(v.wish)">
                 <span class="name">{{ v.wish.title }}</span>
@@ -193,6 +224,7 @@ function removeEditing() {
               <button v-else-if="v.done" class="eat ghost" :aria-label="`${v.wish.title} 이번 철에 먹음. 누르면 되돌립니다`" @click="unmarkEaten(v.wish)"><ion-icon :icon="checkmark" aria-hidden="true" /><br />먹음</button>
             </li>
           </ul>
+          </template>
         </template>
       </div>
     </ion-content>
@@ -280,6 +312,9 @@ ul { list-style: none; padding: 0; margin: 8px 0 0; display: grid; gap: 8px; }
 .eat.ghost:active { background: var(--app-accent-soft); }
 .eat:focus-visible { outline: 3px solid var(--ion-color-primary-tint); outline-offset: 2px; }
 
+.notify { display: flex; align-items: center; gap: 8px; min-height: 44px; margin: 0 4px; color: var(--ion-color-primary); font-size: 15px; font-weight: 600; }
+.notify.on { color: var(--app-muted); font-weight: 400; }
+.notify ion-icon { font-size: 20px; }
 .fold { display: flex; align-items: center; gap: 6px; min-height: 48px; margin: 12px 4px 0; color: var(--app-muted); font-size: 15px; font-weight: 700; }
 
 .bar { display: flex; padding: 10px 92px 10px 16px; background: var(--ion-background-color); border-top: 1px solid var(--app-border); }

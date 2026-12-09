@@ -18,6 +18,7 @@
     "@capacitor/browser": "^8.0.0",
     "@capacitor/core": "^8.0.0",
     "@capacitor/geolocation": "^8.0.0",
+    "@capacitor/local-notifications": "^8.3.1",
     "@ionic/vue": "^8.4.0",
     "@ionic/vue-router": "^8.4.0",
     "ionicons": "^7.4.0",

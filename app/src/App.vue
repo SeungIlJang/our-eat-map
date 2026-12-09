@@ -12,6 +12,7 @@ import { consumeCallbackUrl, isAuthCallbackUrl, readCallbackUrl } from '@/servic
 import { closeRecord, notifyError, notifyInfo, recordSheet } from '@/services/recordSheet'
 import { useFiltersStore } from '@/stores/filters'
 import { useWishesStore } from '@/stores/wishes'
+import { onSeasonAlertTap, rescheduleSeasonAlerts, seasonNotifyChoice } from '@/services/seasonNotify'
 import LocationIntro from '@/components/LocationIntro.vue'
 
 const ionRouter = useIonRouter()
@@ -63,6 +64,13 @@ watch(() => eats.rejected, (message) => {
   eats.rejected = null
 })
 
+// 시즌 알림 예약은 폰에 받아 둔 목록을 따라간다. 목록이 바뀌면(내가 올리거나, 그룹 사람이 올린 것을 받아 오면) 다시 잡는다.
+let rescheduleTimer: ReturnType<typeof setTimeout> | undefined
+watch([() => wishes.wishes, seasonNotifyChoice], () => {
+  clearTimeout(rescheduleTimer)
+  rescheduleTimer = setTimeout(() => { void rescheduleSeasonAlerts(wishes.wishes) }, 1500)
+}, { deep: true })
+
 watch(() => wishes.rejected, (message) => {
   if (!message) return
   void notifyError(`먹자 목록에 올리지 못한 것이 있어요: ${message}`)
@@ -90,6 +98,7 @@ useBackButton(-1, () => {
 // 소셜 로그인 딥링크를 받는 유일한 창구(house-item 과 같은 방식).
 // signInWith() 가 기다리는 중이면 그쪽으로 넘기고, 대기자가 없을 때(앱이 다시 켜진 경우)만 여기서 마무리한다.
 let urlListener: PluginListenerHandle | null = null
+let stopAlertTap = () => {}
 let lastHandledUrl = ''
 
 async function handleDeepLink(url: string) {
@@ -110,6 +119,8 @@ async function handleDeepLink(url: string) {
 onMounted(async () => {
   window.addEventListener('online', syncNow)
   document.addEventListener('visibilitychange', syncNow)
+  // 시즌 알림을 누르면 먹자 탭의 시즌먹자로 간다.
+  stopAlertTap = await onSeasonAlertTap(() => { localStorage.setItem('oem_wish_tab', 'season'); router.replace('/tabs/wish') })
   urlListener = await App.addListener('appUrlOpen', ({ url }) => void handleDeepLink(url))
   // 앱이 꺼진 상태에서 딥링크로 켜지면 리스너를 걸기 전에 이벤트가 지나간다.
   const launch = await App.getLaunchUrl()
@@ -120,6 +131,7 @@ onUnmounted(() => {
   window.removeEventListener('online', syncNow)
   document.removeEventListener('visibilitychange', syncNow)
   void urlListener?.remove()
+  stopAlertTap()
 })
 </script>
 
