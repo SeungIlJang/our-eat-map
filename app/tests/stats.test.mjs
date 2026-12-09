@@ -108,3 +108,27 @@ test('지도 핀 크기: 많이 갈수록 커지고 10번에서 멈춘다', asyn
   assert.equal(pinSize(50), 60)
   assert.ok(pinSize(3) > pinSize(2))
 })
+
+test('메뉴별 횟수: 한 곳에서 먹은 메뉴를 각각 센다', async () => {
+  const { menuCounts, menuCountText, rankPlaces } = await import('../src/lib/stats.ts')
+  const eats = [eat('a', '2026-12-03', { menus: ['닭강정'] }), eat('a', '2026-12-02', { menus: ['고로케', '닭강정'] }), eat('a', '2026-12-01', { menus: ['닭강정', '떡볶이'] })]
+  assert.deepEqual(menuCounts(eats), [{ name: '닭강정', count: 3 }, { name: '고로케', count: 1 }, { name: '떡볶이', count: 1 }])
+  assert.equal(rankPlaces(eats)[0].count, 3) // 간 횟수는 기록 수
+  assert.equal(menuCountText(rankPlaces(eats)[0].menus, 2), '닭강정 3번 · 고로케 1번')
+})
+
+test('메뉴 순위: 같은 이름이라도 곳이 다르면 따로, 한 기록의 여러 메뉴는 각각 한 번', async () => {
+  const { rankMenus } = await import('../src/lib/stats.ts')
+  const eats = [
+    eat('market', '2026-12-05', { menus: ['닭강정', '고로케'], rating: 4 }),
+    eat('market', '2026-12-04', { menus: ['닭강정'], rating: 5 }),
+    eat('market', '2026-12-03', { menus: ['고로케'] }),
+    eat('market', '2026-12-02', { menus: ['닭강정'] }),
+    eat('other', '2026-12-06', { menus: ['닭강정'] }),
+    eat('other', '2026-12-01'), // 메뉴를 안 적은 기록은 메뉴 순위에 없다
+  ]
+  const ranked = rankMenus(eats)
+  assert.deepEqual(ranked.map((m) => [m.place.id, m.menu, m.count]), [['market', '닭강정', 3], ['market', '고로케', 2], ['other', '닭강정', 1]])
+  assert.equal(ranked[0].avgRating, 4.5)
+  assert.equal(rankMenus(eats, 'recent')[0].place.id, 'other')
+})

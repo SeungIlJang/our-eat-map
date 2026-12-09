@@ -9,7 +9,7 @@ import { useAuthStore } from '@/stores/auth'
 import { useEatsStore } from '@/stores/eats'
 import { pendingInvite, setPendingInvite, useGroupsStore } from '@/stores/groups'
 import { consumeCallbackUrl, isAuthCallbackUrl, readCallbackUrl } from '@/services/socialAuth'
-import { closeRecord, notifyError, notifyInfo, recordSheet } from '@/services/recordSheet'
+import { closeRecord, notifyError, notifyInfo, recordSheet, setNavigator } from '@/services/recordSheet'
 import { useFiltersStore } from '@/stores/filters'
 import { useWishesStore } from '@/stores/wishes'
 import { onSeasonAlertTap, rescheduleSeasonAlerts, seasonNotifyChoice } from '@/services/seasonNotify'
@@ -22,6 +22,8 @@ const eats = useEatsStore()
 const groups = useGroupsStore()
 const filters = useFiltersStore()
 const wishes = useWishesStore()
+
+setNavigator((path) => { void router.push(path) })
 
 // 로그인 토큰이 만료되면 로그인 화면으로 보낸다. 기기에 남은 기록과 보낼 것은 지우지 않는다(다시 로그인하면 올라간다).
 setUnauthorizedHandler(() => {

@@ -7,7 +7,7 @@ import { settingsOutline, star } from 'ionicons/icons'
 import { api } from '@/api'
 import { relativeDay } from '@/lib/datetime'
 import { findVisited, formatDistance, visitedPlaces } from '@/lib/places'
-import { PERIOD_LABEL, concentration, filterEats, rankPlaces, stalePlaces, type Period, type RankSort } from '@/lib/stats'
+import { PERIOD_LABEL, concentration, filterEats, menuCountText, rankMenus, rankPlaces, stalePlaces, type Period, type RankSort } from '@/lib/stats'
 import { currentPosition, locationChoice } from '@/services/location'
 import { locationIntro, openRecord, openRecordWith, recordAgain } from '@/services/recordSheet'
 import { useEatsStore } from '@/stores/eats'
@@ -28,11 +28,13 @@ const SORTS: { value: RankSort; label: string }[] = [{ value: 'count', label: '�
 const filtered = computed(() => filterEats(scopedEats.value, { period: filters.period, types: filters.types, now: new Date() }))
 const ranking = computed(() => rankPlaces(filtered.value, filters.sort))
 const insight = computed(() => concentration(ranking.value))
+const menuRanks = computed(() => rankMenus(filtered.value, filters.sort))
+const visibleMenus = computed(() => (showAll.value ? menuRanks.value : menuRanks.value.slice(0, 10)))
 const stale = computed(() => stalePlaces(rankPlaces(scopedEats.value), new Date()))
 
 const showAll = ref(false)
 const visibleRanking = computed(() => (showAll.value ? ranking.value : ranking.value.slice(0, 10)))
-watch(() => [filters.period, filters.types, filters.sort], () => { showAll.value = false })
+watch(() => [filters.period, filters.types, filters.sort, filters.rankBy], () => { showAll.value = false })
 
 const insightText = computed(() => {
   const c = insight.value
@@ -126,7 +128,10 @@ const rating = (value: number | null) => (value === null ? null : value.toFixed(
 
           <!-- 4. 많이 간 순 -->
           <div class="section-head">
-            <h2 class="section-title">많이 간 곳</h2>
+            <div class="rank-by" role="group" aria-label="순위 기준">
+              <button :class="{ on: filters.rankBy === 'place' }" :aria-pressed="filters.rankBy === 'place'" @click="filters.rankBy = 'place'">많이 간 곳</button>
+              <button :class="{ on: filters.rankBy === 'menu' }" :aria-pressed="filters.rankBy === 'menu'" @click="filters.rankBy = 'menu'">많이 먹은 메뉴</button>
+            </div>
             <div class="sort" role="group" aria-label="정렬">
               <button v-for="s in SORTS" :key="s.value" :class="{ on: filters.sort === s.value }" :aria-pressed="filters.sort === s.value" @click="filters.sort = s.value">{{ s.label }}</button>
             </div>
@@ -138,7 +143,31 @@ const rating = (value: number | null) => (value === null ? null : value.toFixed(
             <ion-button fill="outline" @click="filters.period = 'all'; filters.types = []">전체 보기</ion-button>
           </div>
 
-          <ol class="ranking">
+          <!-- 메뉴 순위: 같은 곳이라도 메뉴마다 따로 센다(시장, 메뉴가 여러 가지인 식당). -->
+          <template v-if="filters.rankBy === 'menu' && ranking.length">
+            <div v-if="menuRanks.length === 0" class="empty card">
+              <h2>메뉴를 적은 기록이 아직 없어요</h2>
+              <p>기록할 때 메뉴를 적으면 무엇을 몇 번 먹었는지 세어 드려요.</p>
+            </div>
+            <ol class="ranking">
+              <li v-for="(item, index) in visibleMenus" :key="item.key" class="card rank">
+                <span class="no" :class="{ top: index < 3 }">{{ index + 1 }}</span>
+                <div class="body">
+                  <div class="name">{{ item.menu }}</div>
+                  <div class="meta">
+                    <span>{{ item.place.name }}</span>
+                    <span><strong>{{ item.count }}번</strong></span>
+                    <span v-if="item.avgRating !== null" class="stars"><ion-icon :icon="star" aria-hidden="true" />{{ rating(item.avgRating) }}</span>
+                    <span>{{ relativeDay(item.lastEatenAt) }}</span>
+                  </div>
+                </div>
+                <button class="again wide" :aria-label="`${item.place.name} ${item.menu} 또 먹었어요`" @click="recordAgain(item.place, [item.menu])">또<br />먹었어요</button>
+              </li>
+            </ol>
+            <ion-button v-if="menuRanks.length > 10 && !showAll" expand="block" fill="clear" @click="showAll = true">{{ menuRanks.length - 10 }}개 더 보기</ion-button>
+          </template>
+
+          <ol v-else class="ranking">
             <li v-for="(item, index) in visibleRanking" :key="item.place.id" class="card rank">
               <span class="no" :class="{ top: index < 3 }">{{ index + 1 }}</span>
               <div class="body">
@@ -149,12 +178,12 @@ const rating = (value: number | null) => (value === null ? null : value.toFixed(
                   <span v-if="item.avgRating !== null" class="stars"><ion-icon :icon="star" aria-hidden="true" />{{ rating(item.avgRating) }}</span>
                   <span>{{ relativeDay(item.lastEatenAt) }}</span>
                 </div>
-                <div v-if="item.topMenus.length" class="menus">{{ item.topMenus.slice(0, 3).join(' · ') }}</div>
+                <div v-if="item.menus.length" class="menus">{{ menuCountText(item.menus) }}</div>
               </div>
               <button class="again" :aria-label="`${item.place.name} 또 갔어요`" @click="recordAgain(item.place)">또<br />갔어요</button>
             </li>
           </ol>
-          <ion-button v-if="ranking.length > 10 && !showAll" expand="block" fill="clear" @click="showAll = true">{{ ranking.length - 10 }}곳 더 보기</ion-button>
+          <ion-button v-if="filters.rankBy === 'place' && ranking.length > 10 && !showAll" expand="block" fill="clear" @click="showAll = true">{{ ranking.length - 10 }}곳 더 보기</ion-button>
 
           <!-- 5. 안 간 지 오래된 곳 -->
           <template v-if="stale.length">
@@ -214,7 +243,12 @@ ion-title { font-weight: 800; font-size: 20px; }
 .insight strong { font-size: 18px; color: var(--app-accent-text); }
 .insight span { font-size: 15px; }
 
-.section-head { display: flex; align-items: flex-end; justify-content: space-between; }
+.section-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; margin-top: 16px; }
+.section-head .sort { margin-left: auto; }
+.rank-by { display: flex; gap: 2px; }
+.rank-by button { white-space: nowrap; min-height: 44px; padding: 0 8px 0 4px; border: 0; background: none; color: var(--app-muted); font: inherit; font-size: 17px; font-weight: 700; }
+.rank-by button.on { color: inherit; text-decoration: underline; text-decoration-color: var(--ion-color-primary); text-decoration-thickness: 3px; text-underline-offset: 6px; }
+.rank-by button:focus-visible { outline: 2px solid var(--ion-color-primary); outline-offset: 2px; }
 .sort { display: flex; margin-bottom: 6px; }
 .sort button { min-height: 44px; padding: 0 12px; border: 0; background: none; color: var(--app-muted); font: inherit; font-size: 15px; }
 .sort button.on { color: var(--ion-color-primary); font-weight: 700; }
@@ -235,6 +269,7 @@ ion-title { font-weight: 800; font-size: 20px; }
   flex: none; width: 60px; min-height: 52px; border-radius: 12px; border: 1px solid var(--ion-color-primary);
   background: none; color: var(--ion-color-primary); font: inherit; font-size: 14px; font-weight: 700; line-height: 1.2;
 }
+.again.wide { width: 68px; font-size: 13px; white-space: nowrap; }
 .again:active { background: var(--app-accent-soft); }
 .hint { display: flex; align-items: center; gap: 12px; font-size: 15px; }
 .grow { flex: 1; }

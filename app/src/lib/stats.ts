@@ -23,14 +23,25 @@ export interface PlaceStat {
   count: number
   avgRating: number | null
   topMenus: string[] // 많이 먹은 순
+  menus: MenuCount[] // 이 장소에서 먹은 메뉴와 횟수(많이 먹은 순)
   lastEatenAt: string
 }
 
-/** 메뉴를 많이 먹은 순으로. 횟수가 같으면 최근에 먹은 것이 앞. (eats 는 최신순이어야 한다) */
-export function menuRanking(eats: Eat[]): string[] {
+export interface MenuCount { name: string; count: number }
+
+/** 메뉴마다 몇 번 먹었는지. 많이 먹은 순, 같으면 최근에 먹은 것이 앞. (eats 는 최신순이어야 한다) */
+export function menuCounts(eats: Eat[]): MenuCount[] {
   const counts = new Map<string, number>()
   for (const eat of eats) for (const menu of eat.menus) counts.set(menu, (counts.get(menu) ?? 0) + 1)
-  return [...counts.entries()].sort((a, b) => b[1] - a[1]).map(([name]) => name)
+  return [...counts.entries()].sort((a, b) => b[1] - a[1]).map(([name, count]) => ({ name, count }))
+}
+
+/** "닭강정 3번 · 고로케 2번" */
+export const menuCountText = (menus: MenuCount[], limit = 3) => menus.slice(0, limit).map((m) => `${m.name} ${m.count}번`).join(' · ')
+
+/** 메뉴를 많이 먹은 순으로. 횟수가 같으면 최근에 먹은 것이 앞. (eats 는 최신순이어야 한다) */
+export function menuRanking(eats: Eat[]): string[] {
+  return menuCounts(eats).map((m) => m.name)
 }
 
 const byRecent = (a: Eat, b: Eat) => Date.parse(b.eatenAt) - Date.parse(a.eatenAt)
@@ -49,10 +60,45 @@ export function rankPlaces(eats: Eat[], sort: RankSort = 'count'): PlaceStat[] {
       count: list.length,
       avgRating: ratings.length ? ratings.reduce((a, b) => a + b, 0) / ratings.length : null,
       topMenus: menuRanking(list),
+      menus: menuCounts(list),
       lastEatenAt: list[0].eatenAt,
     }
   })
   const recent = (a: PlaceStat, b: PlaceStat) => Date.parse(b.lastEatenAt) - Date.parse(a.lastEatenAt)
+  if (sort === 'recent') return stats.sort(recent)
+  if (sort === 'rating') return stats.sort((a, b) => (b.avgRating ?? -1) - (a.avgRating ?? -1) || b.count - a.count || recent(a, b))
+  return stats.sort((a, b) => b.count - a.count || recent(a, b))
+}
+
+/** 메뉴 하나(어느 곳의 무슨 메뉴)의 통계. 같은 이름의 메뉴라도 곳이 다르면 따로 센다. */
+export interface MenuStat {
+  key: string // 장소 id + 메뉴
+  place: Place
+  menu: string
+  count: number
+  avgRating: number | null
+  lastEatenAt: string
+}
+
+/**
+ * 많이 먹은 메뉴 순위. 한 곳에서 여러 가지를 먹으면(시장, 메뉴가 많은 식당) 메뉴마다 따로 센다.
+ * 한 번에 메뉴를 여러 개 적은 기록은 그 메뉴 각각에 한 번씩 들어간다.
+ */
+export function rankMenus(eats: Eat[], sort: RankSort = 'count'): MenuStat[] {
+  const groups = new Map<string, { place: Place; menu: string; list: Eat[] }>()
+  for (const eat of [...eats].sort(byRecent)) {
+    for (const menu of eat.menus) {
+      const key = `${eat.place.id}\u0000${menu}`
+      const group = groups.get(key)
+      if (group) group.list.push(eat)
+      else groups.set(key, { place: eat.place, menu, list: [eat] })
+    }
+  }
+  const stats = [...groups.entries()].map(([key, g]): MenuStat => {
+    const ratings = g.list.map((e) => e.rating).filter((r): r is number => r !== null)
+    return { key, place: g.place, menu: g.menu, count: g.list.length, avgRating: ratings.length ? ratings.reduce((a, b) => a + b, 0) / ratings.length : null, lastEatenAt: g.list[0].eatenAt }
+  })
+  const recent = (a: MenuStat, b: MenuStat) => Date.parse(b.lastEatenAt) - Date.parse(a.lastEatenAt)
   if (sort === 'recent') return stats.sort(recent)
   if (sort === 'rating') return stats.sort((a, b) => (b.avgRating ?? -1) - (a.avgRating ?? -1) || b.count - a.count || recent(a, b))
   return stats.sort((a, b) => b.count - a.count || recent(a, b))

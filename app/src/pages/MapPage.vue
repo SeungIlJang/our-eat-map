@@ -6,10 +6,10 @@ import { IonButton, IonContent, IonHeader, IonIcon, IonPage, IonSpinner, IonTitl
 import { closeOutline, locate, openOutline, star } from 'ionicons/icons'
 import { relativeDay } from '@/lib/datetime'
 import { installMapLongPress, pinSize } from '@/lib/mapLongPress'
-import { PERIOD_LABEL, filterEats, rankPlaces, type Period, type PlaceStat } from '@/lib/stats'
+import { PERIOD_LABEL, filterEats, menuCountText, rankPlaces, type Period, type PlaceStat } from '@/lib/stats'
 import { currentPosition, lastPosition, locationChoice } from '@/services/location'
 import { MapLoadError, loadNaverMaps, type NaverMaps } from '@/services/naverMap'
-import { locationIntro, openRecordAt, openRecordWith, recordAgain, recordSheet } from '@/services/recordSheet'
+import { locationIntro, mapFocus, openRecordAt, openRecordWith, recordAgain, recordSheet } from '@/services/recordSheet'
 import { useEatsStore } from '@/stores/eats'
 import ScopeChips from '@/components/ScopeChips.vue'
 import { useScope } from '@/services/scope'
@@ -165,6 +165,48 @@ async function goToMe() {
   if (map.getZoom() < 15) map.setZoom(16)
 }
 
+// ── 새로 등록한 곳 보여 주기 ──
+// 지도는 처음 한 번만 전체 핀에 맞춰지므로, 그 뒤에 새로 등록한 곳은 화면 밖에 있을 수 있다.
+// 그래서 새 장소가 생기면 그 핀으로 옮겨 가 요약을 띄운다. 좌표가 없는 곳은 자리를 정하도록 안내한다.
+async function focusPlace(id: string, explicit: boolean) {
+  const N = maps.value
+  let place = store.eats.find((e) => e.place.id === id)?.place
+  if (!N || !map || !place) return
+  // 지금 보기 조건(그룹·기간·유형)에 가려져 있으면 조건을 풀어 보이게 한다.
+  if (!stats.value.some((s) => s.place.id === id)) { filters.scope = 'all'; filters.period = 'all'; filters.types = [] }
+  draft.value = null
+  listOpen.value = false
+  if (place.lat !== null && place.lng !== null) {
+    placing.value = null
+    selectedId.value = id
+    map.panTo(new N.LatLng(place.lat, place.lng))
+    if (map.getZoom() < 16) map.setZoom(16)
+    return
+  }
+  if (!explicit) { placing.value = null; selectedId.value = id; return }
+  // 자리 정하기: 방금 만든 곳은 아직 서버에 없을 수 있어 먼저 올린다.
+  await store.sync()
+  place = store.eats.find((e) => e.place.id === id)?.place ?? place
+  startPlacing(place)
+  if (lastPosition.value) map.panTo(new N.LatLng(lastPosition.value.lat, lastPosition.value.lng))
+}
+watch([mapFocus, state], ([id, s]) => {
+  if (!id || s !== 'ready') return
+  mapFocus.value = null
+  void focusPlace(id, true)
+}, { flush: 'post' })
+
+// 내가 방금 기록해 새로 생긴 곳(다른 사람이 올린 것을 받아 온 경우는 건드리지 않는다).
+let knownPlaces: Set<string> | null = null
+watch(() => store.eats, (eats) => {
+  const ids = new Set(eats.map((e) => e.place.id))
+  if (knownPlaces) {
+    const fresh = eats.filter((e) => !knownPlaces!.has(e.place.id) && store.pendingIds.has(e.id))
+    if (fresh.length && !mapFocus.value && !placing.value && state.value === 'ready') void focusPlace(fresh[0].place.id, false)
+  }
+  knownPlaces = ids
+}, { immediate: true, flush: 'post' })
+
 function registerDraft() {
   if (!draft.value) return
   openRecordWith({ source: 'custom', name: '', type: 'restaurant', lat: draft.value.lat, lng: draft.value.lng, address: null, distance: null })
@@ -182,6 +224,7 @@ async function placeAt(pos: LatLng) {
   if (!place || placingBusy.value) return
   placingBusy.value = true
   try {
+    if (store.outbox.length) await store.sync() // 방금 만든 곳이면 서버에 먼저 올라가야 자리를 저장할 수 있다
     store.updatePlace(await api.setPlaceLocation(place.id, pos))
     placing.value = null
     selectedId.value = place.id
@@ -269,7 +312,7 @@ onBeforeUnmount(() => { removeLongPress?.(); map?.destroy?.() })
           </div>
           <p class="detail">
             <span v-if="selected.avgRating !== null" class="rating"><ion-icon :icon="star" aria-hidden="true" />{{ selected.avgRating.toFixed(1) }}</span>
-            <span v-if="selected.topMenus.length">{{ selected.topMenus.slice(0, 3).join(', ') }}</span>
+            <span v-if="selected.menus.length">{{ menuCountText(selected.menus, 4) }}</span>
             <span v-if="selected.avgRating === null && !selected.topMenus.length" class="muted">메뉴·별점 기록이 아직 없어요</span>
           </p>
           <p v-if="selected.place.address" class="muted">{{ selected.place.address }}</p>

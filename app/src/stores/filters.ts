@@ -16,13 +16,16 @@ export const useFiltersStore = defineStore('filters', () => {
   const types = ref<PlaceType[]>(Array.isArray(saved.types) ? (saved.types as PlaceType[]) : [])
   const sort = ref<RankSort>((['count', 'rating', 'recent'] as const).find((s) => s === saved.sort) ?? 'count')
 
+  /** 홈 순위를 무엇으로 볼지: 곳(몇 번 갔나) 또는 메뉴(무엇을 몇 번 먹었나). */
+  const rankBy = ref<'place' | 'menu'>(saved.rankBy === 'menu' ? 'menu' : 'place')
+
   function toggleType(type: PlaceType) {
     types.value = types.value.includes(type) ? types.value.filter((t) => t !== type) : [...types.value, type]
   }
 
-  watch([scope, period, types, sort], () => {
-    localStorage.setItem(KEY, JSON.stringify({ scope: scope.value, period: period.value, types: types.value, sort: sort.value }))
+  watch([scope, period, types, sort, rankBy], () => {
+    localStorage.setItem(KEY, JSON.stringify({ scope: scope.value, period: period.value, types: types.value, sort: sort.value, rankBy: rankBy.value }))
   })
 
-  return { scope, period, types, sort, toggleType }
+  return { scope, period, types, sort, rankBy, toggleType }
 })

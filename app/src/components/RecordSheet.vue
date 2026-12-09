@@ -10,9 +10,9 @@ import { ApiRequestError } from '@/api/client'
 import StarRating from '@/components/StarRating.vue'
 import { quickTimes, relativeDay, timeOfDay, toLocalInput } from '@/lib/datetime'
 import { distanceMeters, findVisited, formatDistance, placeFromCandidate, sortCandidates, visitedPlaces } from '@/lib/places'
-import { menuRanking, rankPlaces } from '@/lib/stats'
+import { menuCounts, menuRanking, rankPlaces } from '@/lib/stats'
 import { currentPosition, lastPosition, locationChoice } from '@/services/location'
-import { closeRecord, locationIntro, notifyEdited, notifySaved, recordSheet, removeWithUndo } from '@/services/recordSheet'
+import { closeRecord, locationIntro, notifyEdited, notifySaved, recordSheet, removeWithUndo, showOnMap } from '@/services/recordSheet'
 import { useAuthStore } from '@/stores/auth'
 import { useEatsStore } from '@/stores/eats'
 import { useFiltersStore } from '@/stores/filters'
@@ -136,9 +136,15 @@ const times = computed(() => quickTimes(new Date()))
 const nameEditable = computed(() => !!chosenCandidate.value && !chosenCandidate.value.publicId)
 const typeEditable = computed(() => !!chosenCandidate.value)
 
-/** 이 장소에서 먹었던 메뉴(많이 먹은 순). 한 번 탭으로 고른다. */
-const placeMenus = computed(() => (chosenPlace.value ? menuRanking(store.eats.filter((e) => e.place.id === chosenPlace.value!.id)) : []))
-const menuChips = computed(() => [...new Set([...placeMenus.value, ...menus.value])])
+/** 이 장소에서 먹었던 메뉴와 횟수(많이 먹은 순). 한 번 탭으로 고른다. */
+const placeMenuCounts = computed(() => (chosenPlace.value ? menuCounts(store.eats.filter((e) => e.place.id === chosenPlace.value!.id && e.id !== recordSheet.eat?.id)) : []))
+const menuCountOf = computed(() => new Map(placeMenuCounts.value.map((m) => [m.name, m.count])))
+const menuChips = computed(() => [...new Set([...placeMenuCounts.value.map((m) => m.name), ...menus.value])])
+
+// 직접 등록하는 새 장소의 자리: 지금 있는 곳(기본) 또는 저장한 뒤 지도에서 정하기.
+// 지도에서 길게 눌러 온 경우(자리가 이미 정해짐)에는 묻지 않는다.
+const positionMode = ref<'here' | 'map'>('here')
+const askPosition = computed(() => !!chosenCandidate.value && chosenCandidate.value.source === 'custom' && chosenCandidate.value.lat === null)
 /** 새 메뉴를 적는 동안 보여 주는 자동완성(내가 적었던 모든 메뉴에서). */
 const menuSuggestions = computed(() => {
   const q = menuInput.value.trim()
@@ -155,6 +161,7 @@ function resetDetail() {
   rating.value = null
   memo.value = ''
   groupId.value = defaultGroup()
+  positionMode.value = lastPosition.value ? 'here' : 'map'
 }
 
 function choose(row: Row) {
@@ -203,11 +210,13 @@ function save() {
   const before = editing.value
   let place: Place
   let payload: PlacePayload
+  const isNewPlace = !chosenPlace.value
+  const placeOnMap = askPosition.value && positionMode.value === 'map'
   if (chosenPlace.value) {
     place = chosenPlace.value
     payload = { id: place.id, name: place.name, type: place.type }
   } else {
-    const built = placeFromCandidate({ ...chosenCandidate.value!, type: type.value }, name.value.trim(), lastPosition.value)
+    const built = placeFromCandidate({ ...chosenCandidate.value!, type: type.value }, name.value.trim(), placeOnMap ? null : lastPosition.value)
     place = built.place
     payload = built.payload
   }
@@ -228,7 +237,8 @@ function save() {
   groups.use(eat.groupId)
   closeRecord()
   if (before) notifyEdited(before)
-  else void notifySaved(place.name)
+  else if (placeOnMap) showOnMap(place.id) // 지도에서 자리를 정하기로 했으면 바로 지도로 간다
+  else void notifySaved(place, isNewPlace)
 }
 
 function remove() {
@@ -365,6 +375,15 @@ const rowMeta = (row: Row) => [PLACE_TYPE_LABEL[row.type], formatDistance(row.di
             </div>
           </div>
 
+          <div v-if="askPosition" class="field">
+            <span class="label">지도에 표시할 자리</span>
+            <div class="chips">
+              <button v-if="lastPosition" class="chip" :class="{ on: positionMode === 'here' }" :aria-pressed="positionMode === 'here'" @click="positionMode = 'here'">지금 있는 곳</button>
+              <button class="chip" :class="{ on: positionMode === 'map' }" :aria-pressed="positionMode === 'map'" @click="positionMode = 'map'">지도에서 정하기</button>
+            </div>
+            <span class="muted">{{ positionMode === 'here' ? '지금 내 위치에 핀이 생겨요. 다른 곳에서 기록 중이면 “지도에서 정하기”를 고르세요.' : '저장하면 지도로 가서 가게 자리를 길게 눌러 정해요.' }}</span>
+          </div>
+
           <div class="field">
             <span class="label">언제 <span class="muted">{{ timeSummary }}</span></span>
             <div class="chips">
@@ -377,7 +396,7 @@ const rowMeta = (row: Row) => [PLACE_TYPE_LABEL[row.type], formatDistance(row.di
           <div class="field">
             <span class="label">메뉴 <span class="muted">선택</span></span>
             <div v-if="menuChips.length" class="chips wrap">
-              <button v-for="menu in menuChips" :key="menu" class="chip" :class="{ on: menus.includes(menu) }" :aria-pressed="menus.includes(menu)" @click="toggleMenu(menu)">{{ menu }}</button>
+              <button v-for="menu in menuChips" :key="menu" class="chip" :class="{ on: menus.includes(menu) }" :aria-pressed="menus.includes(menu)" @click="toggleMenu(menu)">{{ menu }}<span v-if="menuCountOf.get(menu)" class="menu-count">{{ menuCountOf.get(menu) }}번</span></button>
             </div>
             <div class="menu-add">
               <input v-model="menuInput" class="input" maxlength="40" placeholder="새 메뉴 입력" enterkeyhint="done" @keydown.enter.prevent="addMenu()" />
@@ -414,6 +433,7 @@ const rowMeta = (row: Row) => [PLACE_TYPE_LABEL[row.type], formatDistance(row.di
 </template>
 
 <style scoped>
+.menu-count { font-size: 13px; opacity: 0.7; }
 .record-sheet { --border-radius: 20px 20px 0 0; --height: 92%; }
 .sheet-head { display: flex; align-items: center; gap: 8px; padding: 26px 16px 6px; }
 .sheet-head h2 { flex: 1; font-size: 20px; font-weight: 700; margin: 0; }
