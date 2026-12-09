@@ -1,4 +1,5 @@
 import type { App, Row } from '../types.ts'
+import { appBridgeHtml } from '../lib/appBridge.ts'
 import { fail, ok, readBody } from '../lib/http.ts'
 import { b64url, makeToken } from '../lib/jwt.ts'
 
@@ -119,9 +120,15 @@ export function registerAuthRoutes(app: App) {
     const state = c.req.query('state')
     if (state) values.set('state', state)
     for (const [k, val] of Object.entries(params)) values.set(k, val)
-    if (returnTo) target.hash = values.toString()
-    else values.forEach((val, k) => target.searchParams.set(k, val))
-    return c.redirect(target.toString(), 302)
+    if (returnTo) {
+      target.hash = values.toString()
+      return c.redirect(target.toString(), 302)
+    }
+    // 폰 앱: 앱 주소로 바로 302 하면 브라우저가 막을 때가 있어 "앱으로 돌아가기" 화면을 거친다(lib/appBridge.ts).
+    values.forEach((val, k) => target.searchParams.set(k, val))
+    c.header('Cache-Control', 'no-store')
+    c.header('Referrer-Policy', 'no-referrer')
+    return c.html(appBridgeHtml(target.toString(), c.req.header('User-Agent') ?? '', 'error' in params))
   }
 
   /** 웹 복귀 주소는 WEB_REDIRECT_URIS(쉼표 구분) 에 정확히 같은 값이 있을 때만 허용한다. */

@@ -8,6 +8,7 @@
 //     → 제공자 동의 → Worker 콜백 → com.oureatmap.app://auth?token=...
 //     → App 의 appUrlOpen 으로 수신
 import { Browser } from '@capacitor/browser'
+import { App } from '@capacitor/app'
 import { Capacitor } from '@capacitor/core'
 import { API_BASE_URL } from '@/api/client'
 
@@ -58,6 +59,8 @@ export function describeLoginError(error: unknown): { title: string; message: st
 }
 
 const LOGIN_STATE_KEY = 'oem_login_state'
+/** 앱으로 돌아온 뒤 로그인 결과를 기다려 주는 시간 */
+const RESUME_GRACE_MS = 2500
 // 웹 로그인 복귀 화면. 서버의 WEB_REDIRECT_URIS 에 "<웹 주소>/auth/callback" 이 등록돼 있어야 한다.
 export const WEB_CALLBACK_PATH = '/auth/callback'
 const currentOrigin = () => (typeof window === 'undefined' ? null : window.location.origin)
@@ -162,6 +165,13 @@ export async function signInWith(provider: SocialProvider): Promise<string> {
   }
 
   const closeListener = await Browser.addListener('browserFinished', () => handleCancel())
+  // 브라우저에서 앱으로 결과가 넘어오지 않은 채 사용자가 앱으로 돌아온 경우(다른 앱을 거쳐 돌아옴, 브라우저가 앱 열기를 막음).
+  // 결과는 앱이 앞으로 나오는 순간 함께 도착하므로, 잠깐 기다려도 없으면 취소로 보고 버튼을 다시 누를 수 있게 한다.
+  let resumeTimer: ReturnType<typeof setTimeout> | null = null
+  const resumeListener = await App.addListener('appStateChange', ({ isActive }) => {
+    if (resumeTimer) clearTimeout(resumeTimer)
+    resumeTimer = isActive ? setTimeout(() => handleCancel(), RESUME_GRACE_MS) : null
+  })
 
   // TypeScript 함수 타입의 매개변수를 core ESLint가 값 변수로 오인한다.
   // eslint-disable-next-line no-unused-vars
@@ -173,7 +183,9 @@ export async function signInWith(provider: SocialProvider): Promise<string> {
     settle = null
     failWith = null
     if (pendingHandler === handleUrl) pendingHandler = null
-    await closeListener.remove()
+    if (resumeTimer) clearTimeout(resumeTimer)
+    resumeTimer = null
+    await Promise.all([closeListener.remove(), resumeListener.remove()])
   }
 
   function handleUrl(url: string) {
