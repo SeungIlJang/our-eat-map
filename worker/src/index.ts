@@ -34,6 +34,18 @@ app.use('/api/v1/*', async (c, next) => {
   return next()
 })
 
+// OTA 묶음(public/ota/). 정적 파일을 그대로 내보내되, 어떤 기기가 언제 확인·내려받았는지 기록에 남긴다.
+// 남기는 것: 경로, 응답 코드, 앱이 붙여 보낸 묶음 번호(b)와 설치본 번호(n), 브라우저 종류(User-Agent). 개인 식별 정보는 없다.
+app.get('/ota/*', async (c) => {
+  const res = await c.env.ASSETS.fetch(c.req.raw)
+  const url = new URL(c.req.url)
+  console.log('ota', JSON.stringify({ path: url.pathname, status: res.status, b: url.searchParams.get('b'), n: url.searchParams.get('n'), step: url.searchParams.get('s'), ua: c.req.header('User-Agent')?.slice(0, 160) }))
+  const out = new Response(res.body, res)
+  out.headers.set('Access-Control-Allow-Origin', '*')
+  out.headers.set('Cache-Control', 'no-cache')
+  return out
+})
+
 app.get('/health', (c) => c.json(ok({ status: 'ok', env: c.env.APP_ENV })))
 
 registerLegalRoutes(app)

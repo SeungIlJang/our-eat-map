@@ -5,7 +5,8 @@
   "compatibility_date": "2026-04-01",
   "observability": { "enabled": true },
   // OTA 묶음(public/ota/)을 정적 파일로 내보낸다. 파일은 app/scripts/publish-ota.mjs 가 만든다.
-  "assets": { "directory": "./public" },
+  // /ota/* 는 Worker 를 거쳐 내보낸다(run_worker_first). 그래야 폰이 묶음을 확인·내려받는 요청이 서버 기록에 남는다.
+  "assets": { "directory": "./public", "binding": "ASSETS", "run_worker_first": ["/ota/*"] },
   "placement": { "mode": "smart" },
   "vars": {
     "APP_ENV": "production",

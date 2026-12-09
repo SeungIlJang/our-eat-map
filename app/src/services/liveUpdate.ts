@@ -32,10 +32,24 @@ export const updating = ref<UpdateProgress | null>(null)
 
 export async function confirmBundleReady(): Promise<void> {
   if (!isNative()) return
-  try { await (await loadPlugin()).notifyAppReady() } catch (error) { console.warn('[ota] notifyAppReady', error) }
+  try { await (await loadPlugin()).notifyAppReady() } catch (error) { console.warn('[ota] notifyAppReady', error); report('ready-error-' + errorText(error)) }
 }
 
+/** 앱이 켜졌음을 서버 기록에 남긴다. 플러그인을 부르기 전에 보내므로, 이것만 찍히고 뒤가 없으면 플러그인 단계에서 멈춘 것이다. */
+export function reportLaunch(): void { if (isNative()) report('launch') }
+
 let checking = false
+let nativeBuild = ''
+
+/**
+ * 업데이트가 어느 단계까지 갔는지 서버 기록에 남긴다(폰에서는 로그를 볼 수 없어서).
+ * 보내는 것은 단계 이름, 이 묶음 번호, 설치본 번호뿐이다. 실패해도 무시한다.
+ */
+function report(step: string): void {
+  const query = new URLSearchParams({ s: step.slice(0, 80), b: BUILD_ID, n: nativeBuild })
+  void fetch(`${OTA_BASE}/latest.json?${query}`, { cache: 'no-store' }).catch(() => undefined)
+}
+const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error)).replace(/\s+/g, ' ')
 
 /**
  * @param apply 'now' = 받는 동안 업데이트 화면을 보이고 바로 적용. 'later' = 조용히 받아 두고 다음에 적용.
@@ -45,15 +59,18 @@ export async function checkForUpdate(apply: 'now' | 'later' = 'later'): Promise<
   checking = true
   let stopProgress = () => {}
   try {
-    const response = await fetch(`${OTA_BASE}/latest.json`, { cache: 'no-store' })
+    const response = await fetch(`${OTA_BASE}/latest.json?s=check-${apply}&b=${BUILD_ID}`, { cache: 'no-store' })
     if (!response.ok) return // 올린 묶음이 없으면 404
     const latest = parseLatest(await response.json())
-    if (!latest) return
+    if (!latest) return void report('bad-latest')
 
     const [{ App }, updater] = await Promise.all([import('@capacitor/app'), loadPlugin()])
     const [{ build }, { bundles }] = await Promise.all([App.getInfo(), updater.list()])
+    nativeBuild = String(build)
     const failed = bundles.filter((b) => b.status === 'error').map((b) => b.version)
-    if (decideUpdate(latest, BUILD_ID, Number(build), failed) !== 'update') return
+    const decision = decideUpdate(latest, BUILD_ID, Number(build), failed)
+    if (decision !== 'update') { if (decision !== 'current') report('skip-' + decision); return }
+    report('download-start')
 
     const to = versionLabel(latest.version, latest.buildId)
     if (apply === 'now') {
@@ -67,6 +84,7 @@ export async function checkForUpdate(apply: 'now' | 'later' = 'later'): Promise<
     const ready = bundles.find((b) => b.version === latest.buildId && (b.status === 'success' || b.status === 'pending'))
     const bundle = ready ?? await updater.download({ url: `${OTA_BASE}/${latest.file}`, version: latest.buildId, checksum: latest.checksum })
 
+    report('downloaded-' + bundle.status)
     if (apply === 'now') {
       if (updating.value) updating.value = { ...updating.value, percent: 100 }
       await updater.set({ id: bundle.id }) // 화면이 새 묶음으로 다시 뜬다. 이 아래는 실행되지 않는다.
@@ -76,6 +94,7 @@ export async function checkForUpdate(apply: 'now' | 'later' = 'later'): Promise<
     pendingUpdate.value = to
   } catch (error) {
     console.warn('[ota] check', error) // 업데이트 실패는 앱 사용을 막지 않는다. 지금 묶음으로 계속 쓴다.
+    report('error-' + errorText(error))
   } finally {
     stopProgress()
     updating.value = null
