@@ -21,7 +21,9 @@ export const APP_VERSION: string = __APP_VERSION__
 
 const OTA_BASE = API_BASE_URL.replace(/\/api\/v\d+\/?$/, '') + '/ota'
 const isNative = () => Capacitor.isNativePlatform()
-const loadPlugin = async () => (await import('@capgo/capacitor-updater')).CapacitorUpdater
+// 주의: 플러그인 객체를 async 함수에서 그대로 돌려주면 안 된다. Capacitor 플러그인은 어떤 이름을 물어도 함수를 내주는 Proxy 라서
+// .then 도 있는 것처럼 보이고, await 가 그것을 Promise 로 착각해 영원히 끝나지 않는다. 모듈을 돌려주고 받는 쪽에서 꺼낸다.
+const loadPlugin = () => import('@capgo/capacitor-updater')
 
 /** 받아 두고 아직 적용하지 않은 새 버전의 표시. 설정 화면에서 알린다. */
 export const pendingUpdate = ref<string | null>(null)
@@ -32,7 +34,7 @@ export const updating = ref<UpdateProgress | null>(null)
 
 export async function confirmBundleReady(): Promise<void> {
   if (!isNative()) return
-  try { await (await loadPlugin()).notifyAppReady() } catch (error) { console.warn('[ota] notifyAppReady', error); report('ready-error-' + errorText(error)) }
+  try { await (await loadPlugin()).CapacitorUpdater.notifyAppReady() } catch (error) { console.warn('[ota] notifyAppReady', error); report('ready-error-' + errorText(error)) }
 }
 
 /** 앱이 켜졌음을 서버 기록에 남긴다. 플러그인을 부르기 전에 보내므로, 이것만 찍히고 뒤가 없으면 플러그인 단계에서 멈춘 것이다. */
@@ -64,7 +66,7 @@ export async function checkForUpdate(apply: 'now' | 'later' = 'later'): Promise<
     const latest = parseLatest(await response.json())
     if (!latest) return void report('bad-latest')
 
-    const [{ App }, updater] = await Promise.all([import('@capacitor/app'), loadPlugin()])
+    const [{ App }, { CapacitorUpdater: updater }] = await Promise.all([import('@capacitor/app'), loadPlugin()])
     const [{ build }, { bundles }] = await Promise.all([App.getInfo(), updater.list()])
     nativeBuild = String(build)
     const failed = bundles.filter((b) => b.status === 'error').map((b) => b.version)

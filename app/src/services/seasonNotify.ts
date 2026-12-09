@@ -19,10 +19,11 @@ export const canNotify = Capacitor.isNativePlatform()
 const ID_MIN = 7_000_000
 const ID_MAX = 7_999_999
 
-const plugin = async () => (await import('@capacitor/local-notifications')).LocalNotifications
+// 주의: 플러그인 객체(Proxy)를 async 함수에서 그대로 돌려주면 await 가 끝나지 않는다(liveUpdate.ts 의 설명 참고). 모듈을 돌려준다.
+const plugin = () => import('@capacitor/local-notifications')
 
 async function clearScheduled() {
-  const notifications = await plugin()
+  const { LocalNotifications: notifications } = await plugin()
   const pending = (await notifications.getPending()).notifications.filter((n) => n.id >= ID_MIN && n.id <= ID_MAX)
   if (pending.length) await notifications.cancel({ notifications: pending.map((n) => ({ id: n.id })) })
 }
@@ -34,7 +35,7 @@ export function rescheduleSeasonAlerts(wishes: Wish[]): Promise<void> {
   if (!canNotify) return Promise.resolve()
   const snapshot = JSON.parse(JSON.stringify(wishes)) as Wish[]
   const run = queue.then(async () => {
-    const notifications = await plugin()
+    const { LocalNotifications: notifications } = await plugin()
     await clearScheduled()
     if (seasonNotifyChoice.value !== 'on') return
     if ((await notifications.checkPermissions()).display !== 'granted') return
@@ -59,7 +60,7 @@ export function rescheduleSeasonAlerts(wishes: Wish[]): Promise<void> {
  */
 export async function turnOnSeasonNotify(wishes: Wish[]): Promise<'on' | 'denied' | 'web'> {
   if (canNotify) {
-    const notifications = await plugin()
+    const { LocalNotifications: notifications } = await plugin()
     let permission = await notifications.checkPermissions()
     if (permission.display !== 'granted') permission = await notifications.requestPermissions()
     if (permission.display !== 'granted') {
@@ -85,7 +86,7 @@ function setChoice(choice: NotifyChoice) {
 /** 알림을 눌러 앱이 열리면 먹자 탭의 시즌먹자를 보여 준다. */
 export async function onSeasonAlertTap(open: () => void): Promise<() => void> {
   if (!canNotify) return () => {}
-  const handle = await (await plugin()).addListener('localNotificationActionPerformed', (event) => {
+  const handle = await (await plugin()).LocalNotifications.addListener('localNotificationActionPerformed', (event) => {
     if (event.notification.extra?.open === 'season') open()
   })
   return () => { void handle.remove() }
