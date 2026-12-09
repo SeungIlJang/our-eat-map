@@ -33,7 +33,7 @@ onIonViewWillEnter(() => { tab.value = localStorage.getItem(TAB_KEY) === 'season
 // ── 시즌 알림 ──
 async function enableNotify() {
   const result = await turnOnSeasonNotify(store.wishes)
-  if (result === 'denied') void notifyError('알림 권한이 꺼져 있어요. 폰 설정 → 앱 → 우리의 먹지도 → 알림에서 허용해 주세요.')
+  if (result === 'denied') void notifyError('알림 권한이 꺼져 있어요. 폰 설정 → 앱 → 모두의 먹지도 → 알림에서 허용해 주세요.')
   else if (result === 'web') void notifyInfo('알림을 켰어요. 실제 알림은 폰 앱에서 옵니다.')
   else void notifyInfo('철이 시작되는 달 1일 오전에 알려드릴게요')
 }

@@ -23,7 +23,7 @@ export const inviteText = (group: Group) => {
   const code = `${group.inviteCode.slice(0, 4)}-${group.inviteCode.slice(4)}`
   const link = inviteLink(group)
   return [
-    `우리의 먹지도 “${group.name}” 그룹에 초대합니다.`,
+    `모두의 먹지도 “${group.name}” 그룹에 초대합니다.`,
     link ? `아래 링크를 누르면 바로 들어옵니다.\n${link}` : null,
     `${link ? '링크가 안 열리면 ' : ''}앱의 그룹 탭 → “코드로 참여”에 초대 코드 ${code} 를 넣어 주세요.`,
   ].filter(Boolean).join('\n')
@@ -34,7 +34,7 @@ export async function shareInvite(group: Group): Promise<'shared' | 'copied' | '
   const text = inviteText(group)
   if (navigator.share) {
     try {
-      await navigator.share({ title: '우리의 먹지도 초대', text })
+      await navigator.share({ title: '모두의 먹지도 초대', text })
       return 'shared'
     } catch (error) {
       if ((error as Error)?.name === 'AbortError') return 'cancelled'

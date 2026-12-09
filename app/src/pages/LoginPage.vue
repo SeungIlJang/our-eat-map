@@ -46,7 +46,7 @@ async function run(kind: SocialProvider | 'dev', login: () => Promise<void>) {
       <div class="wrap">
         <div class="hero">
           <img class="logo" src="/favicon.svg" alt="" width="88" height="88" />
-          <h1>우리의 먹지도</h1>
+          <h1>모두의 먹지도</h1>
           <p>밖에서 먹은 걸 기록하고,<br />어디를 몇 번 갔는지 한눈에.</p>
         </div>
 

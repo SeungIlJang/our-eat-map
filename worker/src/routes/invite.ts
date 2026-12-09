@@ -19,7 +19,7 @@ export const invitePage = (code: string) => {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
-<title>우리의 먹지도 초대</title>
+<title>모두의 먹지도 초대</title>
 <style>
   :root { color-scheme: light dark; }
   body { margin: 0; font-family: -apple-system, 'Noto Sans KR', Roboto, sans-serif; background: #faf7f4; color: #1f1208; display: grid; min-height: 100vh; place-items: center; }
@@ -35,7 +35,7 @@ export const invitePage = (code: string) => {
 <body>
 <main>
   <div style="font-size:44px" aria-hidden="true">🍽️</div>
-  <h1>우리의 먹지도 그룹 초대</h1>
+  <h1>모두의 먹지도 그룹 초대</h1>
   <p>아래 버튼을 누르면 앱이 열리고 그룹에 바로 들어갑니다.</p>
   <a class="button" id="open" href="${appLink}">앱에서 열기</a>
   <div class="code" aria-label="초대 코드">${pretty}</div>

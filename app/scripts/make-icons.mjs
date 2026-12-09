@@ -72,7 +72,7 @@ const feature = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 500" 
   ${pin(952, 62, 0.34, 0.45)}${pin(610, 400, 0.3, 0.4)}${pin(900, 392, 0.4, 0.4)}
   <g transform="translate(-46 -22) scale(0.53)">${foreground}</g>
   <g fill="#ffffff" font-family="Malgun Gothic, 'Noto Sans KR', sans-serif">
-    <text x="410" y="232" font-size="84" font-weight="700" letter-spacing="-2">우리의 먹지도</text>
+    <text x="410" y="232" font-size="84" font-weight="700" letter-spacing="-2">모두의 먹지도</text>
     <text x="414" y="296" font-size="36" opacity="0.95">우리가 먹은 곳이 지도에 쌓여요</text>
   </g>
 </svg>`

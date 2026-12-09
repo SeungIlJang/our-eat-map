@@ -79,7 +79,7 @@ const rating = (value: number | null) => (value === null ? null : value.toFixed(
   <ion-page>
     <ion-header class="ion-no-border">
       <ion-toolbar>
-        <ion-title>우리의 먹지도</ion-title>
+        <ion-title>모두의 먹지도</ion-title>
         <ion-buttons slot="end">
           <ion-button router-link="/settings" aria-label="설정"><ion-icon slot="icon-only" :icon="settingsOutline" /></ion-button>
         </ion-buttons>

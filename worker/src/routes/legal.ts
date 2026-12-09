@@ -5,7 +5,7 @@
 import type { App } from '../types.ts'
 
 const EFFECTIVE_DATE = '2026년 12월 9일'
-const APP_NAME = '우리의 먹지도'
+const APP_NAME = '모두의 먹지도'
 
 const escapeHtml = (value: string) => value.replace(/[&<>"']/g, (ch) => `&#${ch.charCodeAt(0)};`)
 

@@ -20,7 +20,7 @@ const store = useEatsStore()
 
 async function enableNotify() {
   const result = await turnOnSeasonNotify(useWishesStore().wishes)
-  if (result === 'denied') void notifyError('알림 권한이 꺼져 있어요. 폰 설정 → 앱 → 우리의 먹지도 → 알림에서 허용해 주세요.')
+  if (result === 'denied') void notifyError('알림 권한이 꺼져 있어요. 폰 설정 → 앱 → 모두의 먹지도 → 알림에서 허용해 주세요.')
 }
 
 const syncText = computed(() => {

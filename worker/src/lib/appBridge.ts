@@ -28,7 +28,7 @@ export function appBridgeHtml(deepLink: string, userAgent: string, failed: boole
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <meta name="referrer" content="no-referrer" />
-<title>우리의 먹지도</title>
+<title>모두의 먹지도</title>
 <style>
   :root { color-scheme: light dark; }
   body { margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center; font-family: system-ui, -apple-system, "Malgun Gothic", sans-serif; background: #faf7f4; color: #2b2622; }
