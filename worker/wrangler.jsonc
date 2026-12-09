@@ -11,7 +11,9 @@
     "CORS_ORIGINS": "https://localhost",
     "APP_REDIRECT_URI": "com.oureatmap.app://auth",
     // 웹 소셜 로그인 복귀 허용 주소(쉼표 구분). 목록에 없는 주소로는 토큰을 보내지 않는다.
-    "WEB_REDIRECT_URIS": ""
+    "WEB_REDIRECT_URIS": "",
+    // 개인정보처리방침(/privacy)과 삭제 안내(/account-deletion)에 보이는 문의 메일. 공개되는 값이다.
+    "CONTACT_EMAIL": "jasi798@gmail.com"
   },
   "d1_databases": [
     {

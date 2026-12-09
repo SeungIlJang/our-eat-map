@@ -13,6 +13,7 @@ export type Bindings = {
   PUBLIC_DATA_SERVICE_KEY?: string // 공공데이터 상가정보. 없으면 그 원본만 빠진다.
   APP_REDIRECT_URI: string // com.oureatmap.app://auth
   WEB_REDIRECT_URIS?: string
+  CONTACT_EMAIL?: string // 개인정보처리방침·삭제 안내에 보이는 문의 메일
 }
 export type Variables = { userId: number }
 export type Row = Record<string, any>

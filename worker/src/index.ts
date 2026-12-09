@@ -10,6 +10,7 @@ import { registerEatRoutes } from './routes/eats.ts'
 import { registerGroupRoutes } from './routes/groups.ts'
 import { registerInviteRoutes } from './routes/invite.ts'
 import { registerWishRoutes } from './routes/wishes.ts'
+import { registerLegalRoutes } from './routes/legal.ts'
 
 const app = new Hono<AppEnv>()
 
@@ -35,6 +36,7 @@ app.use('/api/v1/*', async (c, next) => {
 
 app.get('/health', (c) => c.json(ok({ status: 'ok', env: c.env.APP_ENV })))
 
+registerLegalRoutes(app)
 registerAuthRoutes(app)
 registerUserRoutes(app)
 registerPlaceRoutes(app)
