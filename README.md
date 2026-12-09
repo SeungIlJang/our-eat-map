@@ -73,3 +73,10 @@ npm run dev                        # http://localhost:5173 → "개발용 로그
 | `VITE_API_BASE_URL` | `app/.env` | Worker 주소(`.../api/v1`) |
 | `VITE_NAVER_CLIENT_ID` | `app/.env` | 네이버 지도 키 ID |
 | `VITE_INVITE_BASE_URL` | `app/.env` | 초대 링크에 쓸 웹 주소(배포 후) |
+
+## 앱 아이콘
+
+- 원본 그림은 `app/scripts/make-icons.mjs` 안의 SVG 다. 고친 뒤 `cd app && node scripts/make-icons.mjs` 로 다시 뽑는다.
+- `app/assets/` 의 `icon-only.png`, `icon-foreground.png`, `icon-background.png`(각 1024)가 안드로이드 아이콘의 재료다.
+  `android/` 를 만든 뒤 `npx @capacitor/assets generate --android` 로 크기별 파일을 만든다.
+- `app/assets/play-store-512.png` 는 Play Console 에 올리는 512 아이콘이다.
