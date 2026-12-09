@@ -84,3 +84,5 @@ export function recordAgain(place: Place) {
 export const notifySaved = (name: string) => present({ message: `${name} 기록했어요`, duration: 2500 })
 export const notifyInfo = (message: string) => present({ message, duration: 3000 })
 export const notifyError = (message: string) => present({ message, color: 'danger' })
+/** 버튼이 달린 알림(실행 취소 등). */
+export const notifyAction = (message: string, buttons: { text: string; handler: () => void }[]) => present({ message, buttons })

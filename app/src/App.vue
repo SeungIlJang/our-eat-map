@@ -11,6 +11,7 @@ import { pendingInvite, setPendingInvite, useGroupsStore } from '@/stores/groups
 import { consumeCallbackUrl, isAuthCallbackUrl, readCallbackUrl } from '@/services/socialAuth'
 import { closeRecord, notifyError, notifyInfo, recordSheet } from '@/services/recordSheet'
 import { useFiltersStore } from '@/stores/filters'
+import { useWishesStore } from '@/stores/wishes'
 import LocationIntro from '@/components/LocationIntro.vue'
 
 const ionRouter = useIonRouter()
@@ -19,6 +20,7 @@ const auth = useAuthStore()
 const eats = useEatsStore()
 const groups = useGroupsStore()
 const filters = useFiltersStore()
+const wishes = useWishesStore()
 
 // 로그인 토큰이 만료되면 로그인 화면으로 보낸다. 기기에 남은 기록과 보낼 것은 지우지 않는다(다시 로그인하면 올라간다).
 setUnauthorizedHandler(() => {
@@ -28,10 +30,12 @@ setUnauthorizedHandler(() => {
 
 // 로그인하면 기기에 저장해 둔 내 기록을 먼저 보여 주고, 뒤에서 서버와 맞춘다.
 watch(() => auth.user?.id, (userId) => {
-  if (userId === undefined) { groups.reset(); return eats.reset() }
+  if (userId === undefined) { groups.reset(); wishes.reset(); return eats.reset() }
   groups.load(userId)
   eats.load(userId)
+  wishes.load(userId)
   void eats.sync()
+  void wishes.sync()
 }, { immediate: true })
 
 // 초대 링크로 들어왔으면 로그인된 뒤에 그 그룹에 참여시키고, 바로 그 그룹을 보여 준다.
@@ -43,6 +47,7 @@ watch([() => auth.user?.id, pendingInvite], async ([userId, code]) => {
     filters.scope = group.id
     groups.use(group.id)
     void eats.sync()
+    void wishes.sync()
     void notifyInfo(`${group.name} 그룹에 참여했어요`)
   } catch (error) {
     void notifyError(error instanceof Error ? error.message : '그룹에 참여하지 못했습니다.')
@@ -58,8 +63,18 @@ watch(() => eats.rejected, (message) => {
   eats.rejected = null
 })
 
+watch(() => wishes.rejected, (message) => {
+  if (!message) return
+  void notifyError(`먹자 목록에 올리지 못한 것이 있어요: ${message}`)
+  wishes.rejected = null
+})
+
 // 온라인이 되거나 앱으로 돌아오면 밀린 기록을 올린다.
-const syncNow = () => { if (auth.isAuthenticated && document.visibilityState === 'visible') void eats.sync() }
+const syncNow = () => {
+  if (!auth.isAuthenticated || document.visibilityState !== 'visible') return
+  void eats.sync()
+  void wishes.sync()
+}
 
 // 하드웨어 뒤로가기: 시트가 열려 있으면 시트를 닫고, 더 갈 곳이 없으면 "한 번 더 누르면 종료".
 let lastBackPress = 0

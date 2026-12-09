@@ -39,6 +39,27 @@ export interface Eat {
   updatedAt?: string
 }
 
+/**
+ * 먹자 목록. 그룹에 속한다.
+ *  - later  = 담에먹자: "다음에 이거 먹자". 먹으면(doneAt) 끝난다.
+ *  - season = 시즌먹자: "이때는 이거 꼭". months(먹는 달)가 있고 해마다 돌아온다. doneAt 은 그 철에 먹었다는 표시.
+ */
+export type WishKind = 'later' | 'season'
+export interface Wish {
+  id: string
+  groupId: string
+  userId: number | null // 올린 사람
+  userName?: string | null
+  kind: WishKind
+  title: string
+  placeName: string | null
+  memo: string | null
+  months: number[]
+  doneAt: string | null
+  createdAt: string
+  updatedAt?: string
+}
+
 /** 서버가 내려 주는 장소 후보(주변·검색). 카카오에서 온 값은 화면에만 쓰고 저장하지 않는다. */
 export interface Candidate {
   source: PlaceSource

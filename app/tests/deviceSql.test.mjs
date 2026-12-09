@@ -128,3 +128,25 @@ test('한 묶음 저장 중 하나라도 실패하면 전부 되돌린다', { sk
   assert.deepEqual(loaded.eats.map((e) => e.id), ['a'])
   assert.equal(loaded.lastSyncedAt, 1)
 })
+
+test('먹자 목록과 보낼 것을 저장하고 다시 읽는다(바뀐 것만 쓴다)', { skip }, async () => {
+  const db = open()
+  const tables = new DeviceTables(db)
+  await tables.init()
+  assert.deepEqual(await tables.loadWishes(), { wishes: [], outbox: [] })
+
+  const wish = (id, title, extra = {}) => ({ id, groupId: 'g1', userId: 1, kind: 'later', title, placeName: null, memo: null, months: [], doneAt: null, createdAt: '2026-12-01T00:00:00.000Z', ...extra })
+  const a = wish('a', '곱창')
+  const b = wish('b', '방어회', { kind: 'season', months: [11, 12, 1, 2] })
+  await tables.saveWishes({ wishes: [a, b], outbox: [{ seq: 1, id: 'a', kind: 'put' }] })
+  assert.equal(db.writes, 3)
+
+  // 하나만 바꾸면 그 행만 쓴다. 보낸 것은 지워진다.
+  await tables.saveWishes({ wishes: [{ ...a, doneAt: '2026-12-08T00:00:00.000Z' }, b], outbox: [] })
+  assert.equal(db.writes, 5)
+
+  const again = new DeviceTables(db)
+  const loaded = await again.loadWishes()
+  assert.deepEqual(loaded.wishes.map((w) => [w.id, w.doneAt, w.months]).sort(), [['a', '2026-12-08T00:00:00.000Z', []], ['b', null, [11, 12, 1, 2]]])
+  assert.deepEqual(loaded.outbox, [])
+})

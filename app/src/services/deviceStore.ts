@@ -3,10 +3,11 @@
 //  - 안드로이드 앱: 폰 안의 SQLite 파일(계정마다 하나, oem_<사용자번호>). 테이블은 lib/deviceSql.ts.
 //  - PC 브라우저(개발용): 브라우저에는 SQLite 파일이 없어 예전처럼 localStorage 를 쓴다.
 import { Capacitor } from '@capacitor/core'
-import { DeviceTables, type EatsSnapshot, type GroupsSnapshot, type OutboxOp, type SqlDb } from '@/lib/deviceSql'
+import { DeviceTables, type EatsSnapshot, type GroupsSnapshot, type OutboxOp, type SqlDb, type WishesSnapshot } from '@/lib/deviceSql'
 
 const eatsKey = (userId: number) => `oem_data_v1_${userId}`
 const groupsKey = (userId: number) => `oem_groups_v1_${userId}`
+const wishesKey = (userId: number) => `oem_wishes_v1_${userId}`
 const readJson = <T>(key: string): Partial<T> => {
   try { return JSON.parse(localStorage.getItem(key) || '{}') } catch { return {} } // 깨진 저장분은 버리고 서버에서 다시 받는다
 }
@@ -18,6 +19,11 @@ const emptyEats = <Op extends OutboxOp>(saved: Partial<EatsSnapshot<Op>>): EatsS
 const emptyGroups = (saved: Partial<GroupsSnapshot>): GroupsSnapshot => ({
   groups: Array.isArray(saved.groups) ? saved.groups : [],
   lastGroupId: saved.lastGroupId ?? null,
+})
+
+const emptyWishes = <Op extends OutboxOp>(saved: Partial<WishesSnapshot<Op>>): WishesSnapshot<Op> => ({
+  wishes: Array.isArray(saved.wishes) ? saved.wishes : [],
+  outbox: Array.isArray(saved.outbox) ? saved.outbox : [],
 })
 
 export const usesSqlite = Capacitor.isNativePlatform()
@@ -91,6 +97,23 @@ export const deviceStore = {
     // 반응형 객체를 그대로 넘기지 않게, 지금 시점의 값을 복사해 둔다.
     const copy = JSON.parse(JSON.stringify(snapshot)) as EatsSnapshot
     return enqueue(async () => (await tablesFor(userId)).saveEats(copy)).catch(warn('saveEats'))
+  },
+  async loadWishes<Op extends OutboxOp>(userId: number): Promise<WishesSnapshot<Op>> {
+    if (!usesSqlite) return emptyWishes(readJson<WishesSnapshot<Op>>(wishesKey(userId)))
+    try {
+      return await enqueue(async () => (await tablesFor(userId)).loadWishes<Op>())
+    } catch (error) {
+      warn('loadWishes')(error)
+      return emptyWishes<Op>({})
+    }
+  },
+  saveWishes(userId: number, snapshot: WishesSnapshot): Promise<void> {
+    if (!usesSqlite) {
+      try { localStorage.setItem(wishesKey(userId), JSON.stringify(snapshot)) } catch (error) { warn('saveWishes')(error) }
+      return Promise.resolve()
+    }
+    const copy = JSON.parse(JSON.stringify(snapshot)) as WishesSnapshot
+    return enqueue(async () => (await tablesFor(userId)).saveWishes(copy)).catch(warn('saveWishes'))
   },
   async loadGroups(userId: number): Promise<GroupsSnapshot> {
     if (!usesSqlite) return emptyGroups(readJson<GroupsSnapshot>(groupsKey(userId)))

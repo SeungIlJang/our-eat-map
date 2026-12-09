@@ -36,7 +36,7 @@ async function logout() {
 }
 
 async function deleteAccount() {
-  if (!(await confirm('계정 삭제', '내가 남긴 기록이 모두 지워집니다. 함께 쓰는 그룹에 내가 남긴 기록도 다른 구성원의 화면에서 사라지고, 나만 있던 그룹은 그룹째 지워집니다. 되돌릴 수 없어요. 정말 삭제할까요?', '삭제'))) return
+  if (!(await confirm('계정 삭제', '내가 남긴 기록이 모두 지워집니다. 함께 쓰는 그룹에 내가 남긴 기록도 다른 구성원의 화면에서 사라지고, 나만 있던 그룹은 그룹째 지워집니다. 함께 쓰는 그룹의 먹자 목록에 올린 것은 그룹에 남습니다. 되돌릴 수 없어요. 정말 삭제할까요?', '삭제'))) return
   try {
     await api.deleteAccount()
   } catch (error) {

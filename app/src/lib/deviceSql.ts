@@ -2,7 +2,7 @@
 //
 // 서버(D1)가 원본이고, 이 파일은 오프라인에서도 보고 기록할 수 있게 하는 사본 + 아직 못 올린 변경(outbox)이다.
 // SQLite 를 실제로 여는 부분(Capacitor 플러그인)과 분리해 두어, 같은 SQL 을 PC 의 SQLite 로 테스트할 수 있다.
-import type { Eat, Group } from '@/types'
+import type { Eat, Group, Wish } from '@/types'
 
 /** SQLite 연결이 해 줘야 하는 최소한의 일. */
 export interface SqlDb {
@@ -14,6 +14,7 @@ export interface SqlDb {
 
 export interface OutboxOp { seq: number; id: string }
 export interface EatsSnapshot<Op extends OutboxOp = OutboxOp> { eats: Eat[]; outbox: Op[]; lastSyncedAt: number | null }
+export interface WishesSnapshot<Op extends OutboxOp = OutboxOp> { wishes: Wish[]; outbox: Op[] }
 export interface GroupsSnapshot { groups: Group[]; lastGroupId: string | null }
 
 export const SCHEMA = `
@@ -34,6 +35,14 @@ CREATE TABLE IF NOT EXISTS outbox (
 CREATE TABLE IF NOT EXISTS groups (
   id TEXT PRIMARY KEY,
   position INTEGER NOT NULL,    -- 내가 정한 그룹 순서
+  data TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS wishes (
+  id TEXT PRIMARY KEY,
+  data TEXT NOT NULL            -- 먹자 목록 한 건(JSON)
+);
+CREATE TABLE IF NOT EXISTS wish_outbox (
+  seq INTEGER PRIMARY KEY,
   data TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS meta (
@@ -64,6 +73,8 @@ export class DeviceTables {
   private eats = new Map<string, string>()
   private outbox = new Map<string, string>()
   private groups = new Map<string, string>()
+  private wishes = new Map<string, string>()
+  private wishOutbox = new Map<string, string>()
   private meta = new Map<string, string>()
   private readonly db: SqlDb
 
@@ -121,6 +132,28 @@ export class DeviceTables {
     const statements = [
       ...diff('groups', 'id', ['position', 'data'], this.groups, snapshot.groups.map((g, i) => ({ key: g.id, values: [i, JSON.stringify(g)] }))),
       ...this.metaStatements({ ...this.currentMeta(), lastGroupId: snapshot.lastGroupId }),
+    ]
+    if (statements.length) await this.db.batch(statements)
+  }
+
+  async loadWishes<Op extends OutboxOp>(): Promise<WishesSnapshot<Op>> {
+    const [rows, opRows] = await Promise.all([
+      this.db.all('SELECT id, data FROM wishes'),
+      this.db.all('SELECT seq, data FROM wish_outbox ORDER BY seq'),
+    ])
+    this.wishes = new Map(rows.map((r) => [String(r.id), JSON.stringify([r.data])]))
+    this.wishOutbox = new Map(opRows.map((r) => [String(r.seq), JSON.stringify([r.data])]))
+    return {
+      wishes: rows.map((r) => JSON.parse(String(r.data)) as Wish),
+      outbox: opRows.map((r) => JSON.parse(String(r.data)) as Op),
+    }
+  }
+
+  /** 먹자 목록 사본과 보낼 것을 한 트랜잭션으로 저장한다. */
+  async saveWishes(snapshot: WishesSnapshot) {
+    const statements = [
+      ...diff('wishes', 'id', ['data'], this.wishes, snapshot.wishes.map((w) => ({ key: w.id, values: [JSON.stringify(w)] }))),
+      ...diff('wish_outbox', 'seq', ['data'], this.wishOutbox, snapshot.outbox.map((op) => ({ key: String(op.seq), values: [JSON.stringify(op)] }))),
     ]
     if (statements.length) await this.db.batch(statements)
   }

@@ -1,5 +1,5 @@
 import { request } from './client'
-import type { Candidate, Eat, LatLng, PlaceType, User, Group, Place } from '@/types'
+import type { Candidate, Eat, LatLng, PlaceType, User, Group, Place, Wish, WishKind } from '@/types'
 
 /** 기록을 저장할 때 함께 보내는 장소. 서버가 같은 가게를 찾아 하나로 모은다. */
 export interface PlacePayload {
@@ -28,6 +28,16 @@ export interface EatPayload {
   place: PlacePayload
 }
 
+export interface WishPayload {
+  groupId: string
+  kind: WishKind
+  title: string
+  placeName: string | null
+  memo: string | null
+  months: number[]
+  doneAt: string | null
+}
+
 export type SourceStatus = 'ok' | 'off' | 'error'
 export interface CandidateResult { candidates: Candidate[]; sources: { public?: SourceStatus; kakao?: SourceStatus } }
 
@@ -48,6 +58,9 @@ export const api = {
   renewInvite: (id: string) => request<Group>('POST', `/groups/${id}/invite-code`),
   orderGroups: (ids: string[]) => request<Group[]>('PUT', '/groups/order', { ids }),
   leaveGroup: (id: string) => request<Group[]>('DELETE', `/groups/${id}/members/me`),
+  wishes: () => request<Wish[]>('GET', '/wishes'),
+  putWish: (id: string, payload: WishPayload) => request<Wish>('PUT', `/wishes/${id}`, payload),
+  deleteWish: (id: string) => request<null>('DELETE', `/wishes/${id}`),
   setPlaceLocation: (id: string, pos: LatLng) => request<Place>('PUT', `/places/${id}/location`, pos),
   search: (query: string, pos?: LatLng | null) => request<CandidateResult>('GET', `/places/search?q=${encodeURIComponent(query)}${at(pos)}`),
 }

@@ -12,6 +12,8 @@ import { currentPosition, locationChoice } from '@/services/location'
 import { locationIntro, openRecord, openRecordWith, recordAgain } from '@/services/recordSheet'
 import { useEatsStore } from '@/stores/eats'
 import ScopeChips from '@/components/ScopeChips.vue'
+import WishHome from '@/components/WishHome.vue'
+import { useWishesStore } from '@/stores/wishes'
 import { useScope } from '@/services/scope'
 import { useFiltersStore } from '@/stores/filters'
 import { PLACE_TYPES, PLACE_TYPE_LABEL, type Candidate } from '@/types'
@@ -64,7 +66,7 @@ onMounted(loadUnvisited)
 watch(locationChoice, loadUnvisited)
 
 async function refresh(event: CustomEvent) {
-  await Promise.all([store.sync(), loadUnvisited()])
+  await Promise.all([store.sync(), useWishesStore().sync(), loadUnvisited()])
   ;(event.target as HTMLIonRefresherElement).complete()
 }
 
@@ -97,6 +99,9 @@ const rating = (value: number | null) => (value === null ? null : value.toFixed(
           <span class="grow">{{ store.syncError }}<template v-if="store.outbox.length"> 기록 {{ store.outbox.length }}건은 기기에 저장돼 있고, 연결되면 올라갑니다.</template></span>
           <ion-button size="small" fill="outline" :disabled="store.syncing" @click="store.sync()">다시 시도</ion-button>
         </div>
+
+        <!-- 2. 먹자: 지금 먹을 철 · 담에먹자 -->
+        <WishHome />
 
         <!-- 첫 로딩: 스켈레톤 -->
         <template v-if="store.firstLoading">

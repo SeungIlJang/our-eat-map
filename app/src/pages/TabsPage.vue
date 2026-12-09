@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onMounted } from 'vue'
 import { IonIcon, IonLabel, IonPage, IonRouterOutlet, IonTabBar, IonTabButton, IonTabs } from '@ionic/vue'
-import { add, home, map, people, time } from 'ionicons/icons'
+import { add, bookmark, home, map, people, time } from 'ionicons/icons'
 import RecordSheet from '@/components/RecordSheet.vue'
 import { locationChoice } from '@/services/location'
 import { locationIntro, openRecord } from '@/services/recordSheet'
@@ -17,6 +17,7 @@ onMounted(() => { if (locationChoice.value === null) locationIntro.open = true }
       <ion-tab-bar id="main-tab-bar" slot="bottom">
         <ion-tab-button tab="home" href="/tabs/home"><ion-icon :icon="home" /><ion-label>홈</ion-label></ion-tab-button>
         <ion-tab-button tab="map" href="/tabs/map"><ion-icon :icon="map" /><ion-label>지도</ion-label></ion-tab-button>
+        <ion-tab-button tab="wish" href="/tabs/wish"><ion-icon :icon="bookmark" /><ion-label>먹자</ion-label></ion-tab-button>
         <ion-tab-button tab="timeline" href="/tabs/timeline"><ion-icon :icon="time" /><ion-label>기록</ion-label></ion-tab-button>
         <ion-tab-button tab="groups" href="/tabs/groups"><ion-icon :icon="people" /><ion-label>그룹</ion-label></ion-tab-button>
       </ion-tab-bar>

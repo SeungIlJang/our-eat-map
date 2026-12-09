@@ -16,6 +16,7 @@ const routes: RouteRecordRaw[] = [
       { path: '', redirect: '/tabs/home' },
       { path: 'home', component: () => import('@/pages/HomePage.vue') },
       { path: 'map', component: () => import('@/pages/MapPage.vue') },
+      { path: 'wish', component: () => import('@/pages/WishPage.vue') },
       { path: 'timeline', component: () => import('@/pages/TimelinePage.vue') },
       { path: 'groups', component: () => import('@/pages/GroupsPage.vue') },
     ],

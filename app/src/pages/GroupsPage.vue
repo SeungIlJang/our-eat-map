@@ -10,6 +10,7 @@ import { inviteLink, inviteText, shareInvite } from '@/services/invite'
 import { notifyError, notifyInfo } from '@/services/recordSheet'
 import { useAuthStore } from '@/stores/auth'
 import { useEatsStore } from '@/stores/eats'
+import { useWishesStore } from '@/stores/wishes'
 import { useFiltersStore } from '@/stores/filters'
 import { useGroupsStore } from '@/stores/groups'
 import type { Group } from '@/types'
@@ -76,7 +77,7 @@ async function submit() {
       const joined = await groups.join(input.value)
       filters.scope = joined.id
       groups.use(joined.id)
-      void eats.sync()
+      void eats.sync(); void useWishesStore().sync()
       sheet.value.open = false
       void notifyInfo(`${joined.name} 그룹에 참여했어요`)
       return
@@ -165,7 +166,7 @@ async function confirmLeave(g: Group) {
   try {
     await groups.leave(g.id)
     if (filters.scope === g.id) filters.scope = 'all'
-    void eats.sync()
+    void eats.sync(); void useWishesStore().sync()
     void notifyInfo(`${g.name}에서 나왔어요`)
   } catch (error) {
     void notifyError(error instanceof Error ? error.message : '나가지 못했습니다.')
