@@ -13,7 +13,7 @@ const INSTALL_URL = 'https://play.google.com/apps/internaltest/47010029371054327
 export const invitePage = (code: string) => {
   const pretty = `${code.slice(0, 4)}-${code.slice(4)}`
   // 안드로이드 크롬·카카오톡 내장 브라우저는 intent 주소여야 앱이 열린다.
-  // 앱이 깔려 있으면 앱이 열려 그룹에 들어가고, 없으면 설치 페이지(browser_fallback_url)로 간다.
+  // 큰 버튼은 늘 설치 페이지로 간다. 이미 설치한 사람은 그 아래 링크로 앱을 열어 그룹에 들어간다(앱이 없으면 설치 페이지로).
   const intentLink = `intent://join?code=${code}#Intent;scheme=${APP_SCHEME};package=${APP_SCHEME};S.browser_fallback_url=${encodeURIComponent(INSTALL_URL)};end`
   return `<!doctype html>
 <html lang="ko">
@@ -39,11 +39,11 @@ export const invitePage = (code: string) => {
 <main>
   <div style="font-size:44px" aria-hidden="true">🍽️</div>
   <h1>모두의 먹지도 그룹 초대</h1>
-  <p>아래 버튼을 누르면 앱이 열리고 그룹에 바로 들어갑니다. 앱이 없으면 설치 페이지로 이동합니다.</p>
-  <a class="button" id="open" href="${INSTALL_URL}">앱에서 열기</a>
-  <a class="install" href="${INSTALL_URL}">앱이 없나요? 먼저 설치하기</a>
+  <p>먼저 앱을 설치한 뒤, 아래 “그룹에 참여하기”를 누르면 그룹에 바로 들어갑니다.</p>
+  <a class="button" href="${INSTALL_URL}">앱에서 열기</a>
+  <a class="install" id="open" href="${APP_SCHEME}://join?code=${code}">이미 설치했다면 그룹에 참여하기</a>
   <div class="code" aria-label="초대 코드">${pretty}</div>
-  <small>설치한 뒤 이 초대 링크를 다시 누르거나, 앱의 그룹 탭 → “코드로 참여”에 이 코드를 넣어 주세요.</small>
+  <small>참여가 안 되면 앱의 그룹 탭 → “코드로 참여”에 이 코드를 넣어 주세요.</small>
 </main>
 <script>
   if (/Android/i.test(navigator.userAgent)) document.getElementById('open').href = ${JSON.stringify(intentLink)};

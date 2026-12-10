@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { APP_VERSION, BUILD_ID } from '@/services/liveUpdate'
+import { versionLabel } from '@/lib/liveUpdate'
 import { computed, onMounted, ref, watch } from 'vue'
 import {
   IonButton, IonButtons, IonContent, IonHeader, IonIcon, IonPage, IonRefresher, IonRefresherContent, IonSkeletonText, IonTitle, IonToolbar,
@@ -79,7 +81,8 @@ const rating = (value: number | null) => (value === null ? null : value.toFixed(
   <ion-page>
     <ion-header class="ion-no-border">
       <ion-toolbar>
-        <ion-title>모두의 먹지도</ion-title>
+        <!-- 제목 옆 버전: 지금 폰에 적용된 화면이 어느 것인지(OTA 가 들어왔는지) 바로 보이게 한다. -->
+        <ion-title>모두의 먹지도 <span class="version">{{ versionLabel(APP_VERSION, BUILD_ID) }}</span></ion-title>
         <ion-buttons slot="end">
           <ion-button router-link="/settings" aria-label="설정"><ion-icon slot="icon-only" :icon="settingsOutline" /></ion-button>
         </ion-buttons>
@@ -233,6 +236,7 @@ const rating = (value: number | null) => (value === null ? null : value.toFixed(
 </template>
 
 <style scoped>
+.version { margin-left: 4px; font-size: 12px; font-weight: 500; color: var(--app-muted); }
 /* 아래 여백: 떠 있는 + 버튼이 마지막 항목을 가리지 않게 한다. */
 .page { max-width: 640px; margin: 0 auto; padding: 4px 16px 110px; }
 ion-title { font-weight: 800; font-size: 20px; }
