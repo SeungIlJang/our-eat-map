@@ -4,7 +4,8 @@
 import { computed, nextTick, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { IonButton, IonContent, IonFooter, IonHeader, IonIcon, IonModal, IonPage, IonRefresher, IonRefresherContent, IonReorder, IonReorderGroup, IonSkeletonText, IonSpinner, IonTitle, IonToolbar, actionSheetController, alertController } from '@ionic/vue'
-import { cardOutline, copyOutline, ellipsisHorizontal, personAddOutline, reorderThreeOutline, shareSocialOutline } from 'ionicons/icons'
+import { copyOutline, ellipsisHorizontal, personAddOutline, reorderThreeOutline, shareSocialOutline } from 'ionicons/icons'
+import { sheetFile } from '@/lib/icons'
 import { ApiRequestError } from '@/api/client'
 import { inviteLink, inviteText, shareInvite } from '@/services/invite'
 import { notifyError, notifyInfo } from '@/services/recordSheet'
@@ -220,7 +221,7 @@ async function refresh(event: CustomEvent) {
               <ion-button fill="outline" @click="view(g)">기록 보기</ion-button>
             </div>
             <!-- 카드사 이용내역 파일에서 식당을 찾아 이 그룹의 기록으로 넣는다. -->
-            <ion-button class="upload" expand="block" fill="clear" @click="importGroup = g"><ion-icon slot="start" :icon="cardOutline" />카드기록업로드</ion-button>
+            <ion-button class="upload" expand="block" fill="clear" @click="importGroup = g"><img slot="start" class="sheet-icon" :src="sheetFile" alt="" />카드기록업로드</ion-button>
           </div>
         </ion-reorder-group>
       </div>
@@ -276,6 +277,7 @@ async function refresh(event: CustomEvent) {
 
 <style scoped>
 .upload { margin: 2px 0 -6px; min-height: 44px; }
+.upload .sheet-icon { width: 22px; height: 22px; margin-inline-end: 6px; }
 ion-title { font-weight: 800; font-size: 20px; }
 .page { max-width: 640px; margin: 0 auto; padding: 0 16px 24px; }
 .lead { margin: 4px 4px 12px; }

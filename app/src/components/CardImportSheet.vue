@@ -8,7 +8,8 @@
 // 올리자마자 넣지 않는 까닭: 같은 이름의 가게가 여러 곳이고, 식당이 아닌 결제가 섞여 있기 때문이다.
 import { computed, ref, watch } from 'vue'
 import { IonButton, IonContent, IonFooter, IonIcon, IonModal, IonSpinner } from '@ionic/vue'
-import { checkbox, chevronDown, chevronUp, closeOutline, documentTextOutline, locateOutline, lockClosedOutline, radioButtonOff, radioButtonOn, squareOutline } from 'ionicons/icons'
+import { checkbox, chevronDown, chevronUp, closeOutline, locateOutline, lockClosedOutline, radioButtonOff, radioButtonOn, squareOutline } from 'ionicons/icons'
+import { sheetFile } from '@/lib/icons'
 import { api } from '@/api'
 import {
   cellText, findHeaderRow, guessColumns, matchFormat, planImport, readRows, uuidV5,
@@ -263,10 +264,11 @@ watch(() => props.group, (group) => {
         <!-- 1) 안내 -->
         <template v-if="step === 'guide'">
           <p class="lead">카드사에서 내려받은 이용내역 파일에서 식당·카페·편의점을 찾아 기록으로 넣어요.</p>
+          <p class="formats"><img class="sheet-icon" :src="sheetFile" alt="" /><span><strong>엑셀 파일만 올릴 수 있어요</strong>엑셀(.xlsx, .xls)과 CSV 파일을 읽어요. PDF·사진·한글(HWP) 파일은 읽지 못해요. 카드사 앱이나 홈페이지의 이용내역에서 “엑셀로 내려받기”를 골라 주세요.</span></p>
           <ul class="guide">
             <li><strong>기준 동네가 필요해요</strong>같은 이름의 가게가 전국에 여러 곳이라, 주로 다니는 동네 근처에서 먼저 찾아요. 여행 가서 쓴 날은 그날의 다른 결제를 보고 여행지 근처에서 찾아요.</li>
             <li><strong>파일은 이 폰 안에서만 읽어요</strong>서버에는 가게 이름과 기준 동네 위치만 보내 가게를 찾아요. 금액·카드번호·승인번호는 보내지도, 저장하지도 않아요.</li>
-            <li><strong>암호가 걸린 파일은 읽지 못해요</strong>카드사 파일에 암호가 있으면 엑셀에서 열어 암호 없이 “다른 이름으로 저장”한 파일을 올려 주세요. 엑셀(.xlsx, .xls)과 CSV 를 읽어요.</li>
+            <li><strong>암호가 걸린 파일은 읽지 못해요</strong>카드사 파일에 암호가 있으면 엑셀에서 열어 암호 없이 “다른 이름으로 저장”한 파일을 올려 주세요.</li>
             <li><strong>올린다고 바로 들어가지 않아요</strong>찾은 가게를 보여 드리고, 고른 것만 넣어요. 같은 이름이 여러 곳이면 어느 곳인지 직접 골라요.</li>
             <li><strong>카드사마다 파일 모양이 달라요</strong>파일을 올리면 어느 열이 날짜·가게 이름·금액인지 그 자리에서 정해요. 앱이 미리 골라 두니 맞는지만 보면 돼요. 한 번 정하면 같은 모양의 파일은 다음부터 그대로 읽어요.</li>
             <li><strong>넣지 않는 것</strong>배달 앱 결제, 취소·입금, 주차·쇼핑처럼 식당이 아닌 결제, 가게를 찾지 못한 내역.</li>
@@ -294,9 +296,10 @@ watch(() => props.group, (group) => {
           <section class="field">
             <h3>② 내역 파일</h3>
             <ion-button expand="block" fill="outline" :disabled="busy" @click="fileInput?.click()">
-              <ion-spinner v-if="busy" slot="start" name="crescent" /><ion-icon v-else slot="start" :icon="documentTextOutline" />
-              {{ fileName ? '다른 파일 고르기' : '내역 파일 고르기' }}
+              <ion-spinner v-if="busy" slot="start" name="crescent" /><img v-else slot="start" class="sheet-icon" :src="sheetFile" alt="" />
+              {{ fileName ? '다른 엑셀 파일 고르기' : '엑셀 파일 고르기' }}
             </ion-button>
+            <p class="muted">엑셀(.xlsx, .xls)·CSV 파일만 돼요. 암호가 걸린 파일은 읽지 못해요.</p>
             <p v-if="fileName" class="picked file">{{ fileName }}</p>
           </section>
 
@@ -398,7 +401,7 @@ watch(() => props.group, (group) => {
       <ion-button v-if="step === 'guide'" expand="block" size="large" @click="step = 'setup'">확인했어요</ion-button>
       <template v-else-if="step === 'setup'">
         <ion-button expand="block" size="large" :disabled="!canStart" @click="start">가게 찾기</ion-button>
-        <p v-if="!canStart" class="muted hint">{{ !home ? '기준 동네를 정해 주세요.' : !table ? '내역 파일을 골라 주세요.' : '날짜와 가게 이름 열을 골라 주세요.' }}</p>
+        <p v-if="!canStart" class="muted hint">{{ !home ? '기준 동네를 정해 주세요.' : !table ? '엑셀 파일을 골라 주세요.' : '날짜와 가게 이름 열을 골라 주세요.' }}</p>
       </template>
       <div v-else class="two">
         <ion-button fill="outline" size="large" @click="step = 'setup'">뒤로</ion-button>
@@ -426,6 +429,10 @@ watch(() => props.group, (group) => {
 .input { width: 100%; min-height: 48px; padding: 0 12px; border-radius: 12px; border: 1px solid var(--app-border); background: var(--app-card); color: inherit; font: inherit; font-size: 16px; }
 .row { display: flex; gap: 8px; align-items: center; }
 .row .input { flex: 1; min-width: 0; }
+.formats { display: flex; gap: 10px; align-items: flex-start; margin: 0; padding: 12px 14px; border-radius: 12px; background: rgba(29, 112, 68, 0.1); border: 1px solid rgba(29, 112, 68, 0.35); font-size: 14px; line-height: 1.5; }
+.formats .sheet-icon { flex: none; margin-top: 2px; width: 26px; height: 26px; }
+ion-button .sheet-icon { width: 22px; height: 22px; margin-inline-end: 6px; }
+.formats strong { display: block; font-size: 15px; }
 .safe { display: flex; gap: 10px; align-items: flex-start; margin: 0; padding: 12px 14px; border-radius: 12px; background: rgba(var(--ion-color-primary-rgb), 0.1); border: 1px solid rgba(var(--ion-color-primary-rgb), 0.35); font-size: 14px; line-height: 1.5; }
 .safe ion-icon { flex: none; margin-top: 2px; font-size: 20px; color: var(--ion-color-primary); }
 .safe strong { display: block; font-size: 15px; color: var(--ion-color-primary); }
