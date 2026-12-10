@@ -8,7 +8,7 @@
 // 올리자마자 넣지 않는 까닭: 같은 이름의 가게가 여러 곳이고, 식당이 아닌 결제가 섞여 있기 때문이다.
 import { computed, ref, watch } from 'vue'
 import { IonButton, IonContent, IonFooter, IonIcon, IonModal, IonSpinner } from '@ionic/vue'
-import { checkbox, chevronDown, chevronUp, closeOutline, documentTextOutline, locateOutline, radioButtonOff, radioButtonOn, squareOutline } from 'ionicons/icons'
+import { checkbox, chevronDown, chevronUp, closeOutline, documentTextOutline, locateOutline, lockClosedOutline, radioButtonOff, radioButtonOn, squareOutline } from 'ionicons/icons'
 import { api } from '@/api'
 import {
   cellText, findHeaderRow, guessColumns, matchFormat, planImport, readRows, uuidV5,
@@ -320,7 +320,7 @@ watch(() => props.group, (group) => {
               <span>금액</span>
               <select v-model="columns.amountHeader" class="input" aria-label="금액이 있는 열"><option value="">없음</option><option v-for="h in headers" :key="h" :value="h">{{ h }}</option></select>
             </label>
-            <p class="muted">금액은 취소·입금을 가려내는 데만 써요. 서버로 보내지 않아요.</p>
+            <p class="safe"><ion-icon :icon="lockClosedOutline" aria-hidden="true" /><span><strong>금액은 저장하지 않아요</strong>이 폰 안에서 취소·입금을 가려내고 같은 내역이 두 번 들어가지 않게 하는 데만 써요. 서버로 보내지 않아요.</span></p>
             <p v-if="!rows.length" class="muted">{{ columnsOk ? '고른 열에서 내역을 한 줄도 읽지 못했어요. 열을 다시 골라 주세요.' : '날짜와 가게 이름 열을 골라 주세요.' }}</p>
             <template v-else>
               <h3 class="sub">이렇게 읽혀요 <span class="muted">모두 {{ rows.length }}건 · {{ period }}</span></h3>
@@ -426,6 +426,9 @@ watch(() => props.group, (group) => {
 .input { width: 100%; min-height: 48px; padding: 0 12px; border-radius: 12px; border: 1px solid var(--app-border); background: var(--app-card); color: inherit; font: inherit; font-size: 16px; }
 .row { display: flex; gap: 8px; align-items: center; }
 .row .input { flex: 1; min-width: 0; }
+.safe { display: flex; gap: 10px; align-items: flex-start; margin: 0; padding: 12px 14px; border-radius: 12px; background: rgba(var(--ion-color-primary-rgb), 0.1); border: 1px solid rgba(var(--ion-color-primary-rgb), 0.35); font-size: 14px; line-height: 1.5; }
+.safe ion-icon { flex: none; margin-top: 2px; font-size: 20px; color: var(--ion-color-primary); }
+.safe strong { display: block; font-size: 15px; color: var(--ion-color-primary); }
 .pick { display: grid; grid-template-columns: 76px minmax(0, 1fr); align-items: center; gap: 8px; font-size: 15px; font-weight: 700; }
 .field h3.sub { margin-top: 10px; }
 .link { min-height: 44px; display: inline-flex; align-items: center; gap: 4px; color: var(--ion-color-primary); font-size: 15px; font-weight: 700; text-decoration: none; justify-self: start; }
