@@ -56,7 +56,7 @@ export type PlaceInput = {
   type: PlaceType
   position: { lat: number; lng: number } | null // 공공데이터·직접 등록 장소의 좌표
   device: { lat: number; lng: number } | null // 기록할 때의 기기 위치(카카오 장소의 좌표로 쓴다)
-  hint: { lat: number; lng: number } | null // 공공데이터와 짝을 찾는 데만 쓰고 저장하지 않는다
+  hint: { lat: number; lng: number } | null // 검색 결과의 가게 위치. 공공데이터와 짝을 찾고, 기기 위치가 없으면 좌표로 저장한다
   address: string | null
 }
 

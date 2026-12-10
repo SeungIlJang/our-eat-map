@@ -40,8 +40,9 @@ const ON_SITE_METERS = 150
 /**
  * 후보를 저장할 장소로 바꾼다. 서버(worker/src/routes/eats.ts)와 같은 규칙을 따른다.
  * - 공공데이터에 있는 곳: 그 이름·주소·좌표를 저장한다.
- * - 카카오에서만 찾은 곳: 약관상 id·링크만 저장할 수 있다. 이름은 사용자가 확인한 값,
- *   좌표는 그 자리에서 기록했을 때의 기기 위치만 쓴다(멀리서 기록하면 좌표 없음).
+ * - 카카오에서만 찾은 곳: 이름은 사용자가 확인한 값, 주소는 저장하지 않는다.
+ *   좌표는 그 자리에서 기록했으면 기기 위치, 멀리서 기록했으면 검색 결과의 가게 위치를 쓴다
+ *   (지도에 핀이 생기도록 2026-12-10 에 바꿨다. 카카오 정책상 검색 좌표 저장은 제한되므로 알고 정한 것이다).
  * - 직접 등록: 입력한 이름과 찍은 위치(없으면 기기 위치).
  */
 export function placeFromCandidate(candidate: Candidate, name: string, device: LatLng | null): { place: Place; payload: PlacePayload } {
@@ -59,8 +60,9 @@ export function placeFromCandidate(candidate: Candidate, name: string, device: L
   }
   if (candidate.kakaoPlaceId) {
     const onSite = device && spot && distanceMeters(device, spot) <= ON_SITE_METERS ? device : null
+    const at = onSite ?? spot
     return {
-      place: { ...base, ...ids, source: 'kakao', lat: onSite?.lat ?? null, lng: onSite?.lng ?? null, address: null },
+      place: { ...base, ...ids, source: 'kakao', lat: at?.lat ?? null, lng: at?.lng ?? null, address: null },
       payload: { ...base, ...kakao, deviceLat: onSite?.lat, deviceLng: onSite?.lng, hintLat: spot?.lat, hintLng: spot?.lng },
     }
   }

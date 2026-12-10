@@ -40,14 +40,20 @@ const MY_GROUPS = '(SELECT group_id FROM group_members WHERE user_id = ?)'
 /**
  * 기록에 붙일 장소를 찾거나 새로 만든다. 같은 가게는 한 행으로 모인다.
  *  1) id 로 이미 있는 장소  2) 공공데이터 id / 카카오 place id 가 같은 장소  3) 새로 등록
- * 카카오에서만 찾은 곳은 약관상 id·링크만 저장할 수 있어, 이름은 사용자가 확인한 값,
- * 좌표는 기록할 때의 기기 위치(없으면 비움)로 둔다.
+ * 카카오에서만 찾은 곳은 이름은 사용자가 확인한 값, 좌표는 그 자리에서 기록했으면 기기 위치,
+ * 아니면 검색 결과의 가게 위치로 둔다(지도에 핀이 생기도록). 주소는 저장하지 않는다.
  */
+const kakaoSpot = (input: PlaceInput) => input.device ?? input.hint
+/** 전에 위치 없이 저장된 곳을 다시 기록하면, 이번에 알게 된 위치를 채운다(이미 있는 위치는 건드리지 않는다). */
+const fillSpot = async (db: D1Database, id: string, input: PlaceInput) => {
+  const at = input.kakaoPlaceId ? kakaoSpot(input) : null
+  if (at) await db.prepare('UPDATE places SET lat = ?, lng = ? WHERE id = ? AND lat IS NULL').bind(at.lat, at.lng, id).run()
+}
 const resolvePlace = async (c: any, input: PlaceInput): Promise<string> => {
   const db: D1Database = c.env.DB
   if (input.id) {
     const row = await db.prepare('SELECT id FROM places WHERE id = ?').bind(input.id).first<Row>()
-    if (row) return row.id
+    if (row) { await fillSpot(db, row.id, input); return row.id }
   }
 
   // 카카오에서만 찾은 곳이면, 같은 가게가 공공데이터에 있는지 한 번 더 본다(있으면 그 값으로 저장할 수 있다).
@@ -56,7 +62,7 @@ const resolvePlace = async (c: any, input: PlaceInput): Promise<string> => {
     : null
   if (!pub && input.kakaoPlaceId && input.hint && c.env.PUBLIC_DATA_SERVICE_KEY) {
     const already = await db.prepare('SELECT id FROM places WHERE kakao_place_id = ?').bind(input.kakaoPlaceId).first<Row>()
-    if (already) return already.id
+    if (already) { await fillSpot(db, already.id, input); return already.id }
     const nearby = await publicInRadius(c.env.PUBLIC_DATA_SERVICE_KEY, input.hint.lat, input.hint.lng, 100).catch(() => [])
     const match = findPublicMatch(input.name, input.hint.lat, input.hint.lng, nearby)
     if (match) pub = { publicId: match.publicId!, name: match.name, position: { lat: match.lat!, lng: match.lng! }, address: match.address }
@@ -72,6 +78,7 @@ const resolvePlace = async (c: any, input: PlaceInput): Promise<string> => {
         await db.prepare('UPDATE OR IGNORE places SET kakao_place_id = ?, place_url = ? WHERE id = ?')
           .bind(input.kakaoPlaceId, input.placeUrl, existing.id).run()
       }
+      await fillSpot(db, existing.id, input)
       return existing.id
     }
   }
@@ -84,7 +91,7 @@ const resolvePlace = async (c: any, input: PlaceInput): Promise<string> => {
       .bind(id, pub.publicId, input.kakaoPlaceId, input.placeUrl, userId, pub.name, input.type, pub.position?.lat ?? null, pub.position?.lng ?? null, pub.address).run()
   } else if (input.kakaoPlaceId) {
     await db.prepare("INSERT INTO places(id,source,kakao_place_id,place_url,created_by,name,type,lat,lng) VALUES(?,'kakao',?,?,?,?,?,?,?)")
-      .bind(id, input.kakaoPlaceId, input.placeUrl, userId, input.name, input.type, input.device?.lat ?? null, input.device?.lng ?? null).run()
+      .bind(id, input.kakaoPlaceId, input.placeUrl, userId, input.name, input.type, kakaoSpot(input)?.lat ?? null, kakaoSpot(input)?.lng ?? null).run()
   } else {
     const at = input.position ?? input.device
     await db.prepare("INSERT INTO places(id,source,created_by,name,type,lat,lng,address) VALUES(?,'custom',?,?,?,?,?,?)")

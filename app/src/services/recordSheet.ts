@@ -37,18 +37,29 @@ export function showOnMap(placeId: string) {
 let current: HTMLIonToastElement | null = null
 
 /**
- * 알림을 띄울 자리. 보통은 아래 탭 바로 위지만, 지금 화면 아래쪽에 버튼이 있는 패널(지도의 장소 요약,
+ * 알림을 화면 바닥에서 얼마나 띄울지(px). 보통은 아래 탭 바로 위지만, 지금 화면 아래쪽에 버튼이 있는 패널(지도의 장소 요약,
  * 그룹 탭의 버튼 줄)이 떠 있으면 그 위에 띄워 버튼을 가리지 않는다. 그런 곳에는 data-toast-anchor 를 붙여 둔다.
+ *
+ * Ionic 의 positionAnchor 는 쓰지 않는다. 띄우는 순간에 한 번만 재는데, 폰에서는 저장할 때 키보드가 떠 있어
+ * 탭이 숨겨져 있거나 화면 높이가 달라서 값이 틀어지고, 키보드가 내려간 뒤 알림이 탭을 덮었다.
+ * 대신 알림이 놓이는 영역 자체를 바닥에서 띄운다(아래 present). 탭 높이는 보일 때 재 둔 값을 쓴다.
  */
-function toastAnchor(): HTMLElement | string {
-  const candidates = [...document.querySelectorAll<HTMLElement>('.ion-page:not(.ion-page-hidden) [data-toast-anchor]')]
-  const visible = candidates.filter((el) => el.getClientRects().length > 0 && !el.closest('.ion-page-hidden'))
-  // 가장 위에 있는(화면에서 y 가 작은) 것 위에 띄운다.
-  return visible.sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top)[0] ?? 'main-tab-bar'
+let tabBarHeight = 56
+function toastLift(): number {
+  const bar = document.getElementById('main-tab-bar')
+  if (bar && bar.offsetHeight > 0) tabBarHeight = bar.offsetHeight
+  const floor = document.querySelector('ion-app')?.getBoundingClientRect().bottom ?? window.innerHeight
+  const anchors = [...document.querySelectorAll<HTMLElement>('.ion-page:not(.ion-page-hidden) [data-toast-anchor]')]
+    .filter((el) => el.getClientRects().length > 0 && !el.closest('.ion-page-hidden'))
+  // 가장 위에 있는(화면에서 y 가 작은) 것 위에 띄운다. 탭보다 낮게 내려가지는 않는다.
+  const top = Math.min(...anchors.map((el) => el.getBoundingClientRect().top))
+  return Math.max(tabBarHeight, Number.isFinite(top) ? Math.round(floor - top) : 0)
 }
 async function present(options: Parameters<typeof toastController.create>[0]) {
   await current?.dismiss().catch(() => undefined)
-  current = await toastController.create({ duration: 5000, position: 'bottom', positionAnchor: toastAnchor(), ...options })
+  current = await toastController.create({ duration: 5000, position: 'bottom', ...options })
+  // 알림 영역(화면 전체 크기)의 아래를 잘라, 그 안의 알림이 탭·패널 위에 놓이게 한다.
+  current.style.height = `calc(100% - ${toastLift()}px)`
   await current.present()
 }
 

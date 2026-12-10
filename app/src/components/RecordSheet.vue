@@ -134,6 +134,16 @@ const editing = computed(() => recordSheet.eat)
 const times = computed(() => quickTimes(new Date()))
 // 이름을 고칠 수 있는 경우: 직접 등록하는 곳, 카카오에서만 찾은 곳(사용자가 확인한 이름을 저장한다).
 const nameEditable = computed(() => !!chosenCandidate.value && !chosenCandidate.value.publicId)
+/** 목록에서 고른 장소일 때만 다시 고를 수 있다(고치기, 지도·홈에서 장소를 정해 연 경우는 제외). */
+const canRepick = computed(() => !editing.value && !recordSheet.place && !recordSheet.candidate)
+/**
+ * 장소 이름 칸: 목록에서 고른 곳이면 어떤 곳이든 같은 자리에 보인다(화면을 한 가지로).
+ * 고칠 수 있는 것은 카카오에서만 찾은 곳과 직접 등록뿐이다. 공공데이터 가게와 이미 가 본 곳은 이름이 고정이다
+ * (장소는 모든 사용자가 함께 쓰므로 정식 상호를 그대로 둔다).
+ */
+const showName = computed(() => !!chosenCandidate.value || (canRepick.value && !!chosenPlace.value))
+/** 제목: 직접 등록할 때만 "새 장소", 검색·목록에서 고른 곳은 그 이름. */
+const title = computed(() => (chosenCandidate.value?.source === 'custom' ? '새 장소' : name.value.trim() || '새 장소'))
 const typeEditable = computed(() => !!chosenCandidate.value)
 
 /** 이 장소에서 먹었던 메뉴와 횟수(많이 먹은 순). 한 번 탭으로 고른다. */
@@ -348,9 +358,9 @@ const rowMeta = (row: Row) => [PLACE_TYPE_LABEL[row.type], formatDistance(row.di
     <template v-else>
       <ion-content>
         <div class="sheet-head">
-          <button v-if="!editing && !recordSheet.place && !recordSheet.candidate" class="plain-button icon-button" aria-label="장소 다시 고르기" @click="backToPick"><ion-icon :icon="chevronBack" /></button>
+          <button v-if="canRepick" class="plain-button icon-button" aria-label="장소 다시 고르기" @click="backToPick"><ion-icon :icon="chevronBack" /></button>
           <div class="grow">
-            <h2>{{ nameEditable ? '새 장소' : name }}</h2>
+            <h2>{{ title }}</h2>
             <p class="muted">{{ editing ? '기록 고치기' : chosenPlace ? `${counts.get(chosenPlace.id) ?? 0}번 간 곳 · ${PLACE_TYPE_LABEL[type]}` : '처음 기록하는 곳' }}</p>
           </div>
           <button class="plain-button icon-button" aria-label="닫기" @click="closeRecord"><ion-icon :icon="closeOutline" /></button>
@@ -364,10 +374,14 @@ const rowMeta = (row: Row) => [PLACE_TYPE_LABEL[row.type], formatDistance(row.di
               <button v-for="g in groups.groups" :key="g.id" class="chip" :class="{ on: groupId === g.id }" :aria-pressed="groupId === g.id" @click="groupId = g.id">{{ g.name }}</button>
             </div>
           </div>
-          <label v-if="nameEditable" class="field">
-            <span class="label">장소 이름</span>
-            <input v-model="name" class="input" maxlength="80" placeholder="예: 시장 입구 떡볶이" />
-          </label>
+          <div v-if="showName" class="field">
+            <label class="label" for="record-place-name">장소 이름</label>
+            <div class="name-row">
+              <input id="record-place-name" v-model="name" class="input" maxlength="80" placeholder="예: 시장 입구 떡볶이" :readonly="!nameEditable" :class="{ fixed: !nameEditable }" />
+              <!-- 잘못 골랐을 때: 검색하던 목록으로 돌아가 다시 고른다(검색어는 그대로 남아 있다). -->
+              <button v-if="canRepick" type="button" class="plain-button repick" @click="backToPick">다시 선택</button>
+            </div>
+          </div>
           <div v-if="typeEditable" class="field">
             <span class="label">유형</span>
             <div class="chips wrap">
@@ -459,6 +473,11 @@ ion-searchbar { padding: 4px 10px; --border-radius: 12px; }
 .label { font-size: 15px; font-weight: 700; }
 .label .muted { font-weight: 400; margin-left: 6px; }
 .input { min-height: 48px; width: 100%; border: 1px solid var(--app-border); border-radius: 12px; padding: 0 14px; background: var(--app-card); color: inherit; font: inherit; }
+.name-row { display: flex; gap: 8px; }
+.name-row .input { flex: 1; min-width: 0; }
+.input.fixed { background: transparent; color: var(--app-muted); }
+.input.fixed:focus { outline: none; }
+.repick { flex: none; min-height: 48px; padding: 0 14px; border: 1px solid var(--app-border); border-radius: 12px; color: var(--ion-color-primary); font-size: 15px; font-weight: 700; white-space: nowrap; }
 .input:focus { outline: 2px solid var(--ion-color-primary); outline-offset: -1px; }
 .menu-add { display: flex; gap: 8px; align-items: center; }
 .menu-add .input { flex: 1; min-width: 0; }

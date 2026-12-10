@@ -79,16 +79,19 @@ test('후보: 가 본 곳을 id 로 알아보고, 가 본 곳 먼저·가까운 
   assert.deepEqual(sorted.map((s) => s.n), ['visited-near', 'visited-far', 'far-new'])
 })
 
-test('카카오에서만 찾은 곳: 카카오 좌표·주소는 저장하지 않고, 그 자리에서 기록했을 때만 기기 위치를 쓴다', () => {
+test('카카오에서만 찾은 곳: 주소는 저장하지 않고, 좌표는 그 자리면 기기 위치·멀리서면 검색한 가게 위치를 쓴다', () => {
   const candidate = { source: 'kakao', kakaoPlaceId: '77', placeUrl: 'https://place.map.kakao.com/77', name: '김밥천국', type: 'restaurant', lat: 37.5, lng: 127, address: '카카오 주소', distance: 20 }
   const near = placeFromCandidate(candidate, '김밥천국', { lat: 37.5002, lng: 127 })
   assert.equal(near.place.lat, 37.5002)
   assert.equal(near.place.address, null)
   assert.equal(near.payload.lat, undefined)
   assert.equal(near.payload.address, undefined)
-  assert.equal(near.payload.hintLat, 37.5) // 공공데이터 짝 찾기용(서버가 저장하지 않는다)
+  assert.equal(near.payload.hintLat, 37.5) // 공공데이터 짝 찾기용. 기기 위치가 없으면 서버가 이 값을 좌표로 쓴다
   const far = placeFromCandidate(candidate, '김밥천국', { lat: 37.6, lng: 127 })
-  assert.equal(far.place.lat, null)
+  assert.equal(far.place.lat, 37.5)
+  assert.equal(far.place.lng, 127)
+  assert.equal(far.payload.hintLat, 37.5)
+  assert.equal(placeFromCandidate({ ...candidate, lat: null, lng: null }, '김밥천국', null).place.lat, null)
   assert.equal(far.payload.deviceLat, undefined)
 })
 
