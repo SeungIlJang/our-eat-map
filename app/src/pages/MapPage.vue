@@ -3,13 +3,13 @@
 // 지도를 길게 누르면 그 자리에 새 장소를 직접 등록할 수 있다(노점처럼 검색에 없는 곳).
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { IonButton, IonContent, IonHeader, IonIcon, IonPage, IonSpinner, IonTitle, IonToolbar, onIonViewDidEnter } from '@ionic/vue'
-import { closeOutline, locate, openOutline, star } from 'ionicons/icons'
+import { closeOutline, locate, openOutline, star, chevronForward } from 'ionicons/icons'
 import { relativeDay } from '@/lib/datetime'
 import { installMapLongPress, pinSize } from '@/lib/mapLongPress'
 import { PERIOD_LABEL, filterEats, menuCountText, rankPlaces, type Period, type PlaceStat } from '@/lib/stats'
 import { currentPosition, lastPosition, locationChoice } from '@/services/location'
 import { MapLoadError, loadNaverMaps, type NaverMaps } from '@/services/naverMap'
-import { locationIntro, mapFocus, openRecordAt, openRecordWith, recordAgain, recordSheet } from '@/services/recordSheet'
+import { locationIntro, mapFocus, openRecordAt, openRecordWith, recordAgain, recordSheet, showPlaceRecords } from '@/services/recordSheet'
 import { useEatsStore } from '@/stores/eats'
 import ScopeChips from '@/components/ScopeChips.vue'
 import { useScope } from '@/services/scope'
@@ -304,13 +304,14 @@ onBeforeUnmount(() => { removeLongPress?.(); map?.destroy?.() })
 
         <section v-else-if="selected" class="panel card" data-toast-anchor aria-live="polite">
           <div class="panel-head">
-            <div class="grow">
-              <h2>{{ selected.place.name }}</h2>
+            <!-- 가게 이름·요약을 누르면 기록 탭으로 가서 이 가게의 기록만 본다. -->
+            <button class="plain-button grow" :aria-label="`${selected.place.name} 기록 보기`" @click="showPlaceRecords(selected.place)">
+              <h2>{{ selected.place.name }}<ion-icon :icon="chevronForward" class="go" aria-hidden="true" /></h2>
               <p class="muted">{{ statMeta(selected) }}</p>
-            </div>
+            </button>
             <button class="plain-button icon-button" aria-label="닫기" @click="selectedId = null"><ion-icon :icon="closeOutline" /></button>
           </div>
-          <p class="detail">
+          <p class="detail" @click="showPlaceRecords(selected.place)">
             <span v-if="selected.avgRating !== null" class="rating"><ion-icon :icon="star" aria-hidden="true" />{{ selected.avgRating.toFixed(1) }}</span>
             <span v-if="selected.menus.length">{{ menuCountText(selected.menus, 4) }}</span>
             <span v-if="selected.avgRating === null && !selected.topMenus.length" class="muted">메뉴·별점 기록이 아직 없어요</span>
@@ -380,6 +381,7 @@ ion-title { font-weight: 800; font-size: 20px; }
 .panel-head { display: flex; align-items: flex-start; gap: 8px; }
 .panel h2 { font-size: 19px; font-weight: 700; margin: 0; }
 .panel p { margin: 0; }
+.panel h2 .go { margin-left: 2px; font-size: 16px; vertical-align: -2px; color: var(--app-muted); }
 .grow { flex: 1; min-width: 0; }
 .icon-button { flex: none; width: 44px; height: 44px; margin: -8px -10px 0 0; display: grid; place-items: center; font-size: 26px; border-radius: 22px; }
 .detail { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; font-size: 15px; }
