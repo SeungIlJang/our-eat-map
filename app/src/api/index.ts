@@ -1,6 +1,5 @@
 import { request } from './client'
 import type { Candidate, Eat, LatLng, PlaceType, User, Group, Place, Wish, WishKind } from '@/types'
-import type { CardFormat } from '@/lib/cardImport'
 
 /** 기록을 저장할 때 함께 보내는 장소. 서버가 같은 가게를 찾아 하나로 모은다. */
 export interface PlacePayload {
@@ -76,10 +75,7 @@ export const api = {
     for (const [key, value] of idEntries(ids)) form.append(key, value)
     return request<{ read: string[]; menus: string[]; saved: boolean }>('POST', '/vision/menu', form)
   },
-  // 카드 내역 가져오기: 포맷(열 제목)과 가게 이름만 서버로 간다. 내역 파일은 폰 안에서만 읽는다.
-  importFormats: () => request<{ formats: CardFormat[] }>('GET', '/import/formats'),
-  addImportFormat: (format: Omit<CardFormat, 'id' | 'mine'>) => request<{ format: CardFormat; formats: CardFormat[] }>('POST', '/import/formats', format),
-  removeImportFormat: (id: string) => request<{ formats: CardFormat[] }>('DELETE', `/import/formats/${id}`),
+  // 카드 내역 가져오기: 가게 이름과 기준 동네 좌표만 서버로 간다. 내역 파일은 폰 안에서만 읽는다.
   importRegions: (query: string) => request<{ regions: { name: string; lat: number; lng: number }[] }>('GET', `/import/regions?q=${encodeURIComponent(query)}`),
   importMatch: (queries: string[], near: LatLng) =>
     request<{ results: { query: string; near: Candidate[]; nation: Candidate[]; nationTotal: number; error: boolean }[] }>('POST', '/import/match', { queries, near }),

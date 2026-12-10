@@ -1,6 +1,6 @@
 // 카드 내역 가져오기: 파일 읽기와 서버 호출. 분류·판정은 lib/cardImport.ts 에 있다.
 //
-// 파일은 이 기기 안에서만 읽는다. 서버로 가는 것은 가게 이름(검색어)과 기준 동네 좌표, 그리고 포맷을 등록할 때의 열 제목뿐이다.
+// 파일은 이 기기 안에서만 읽는다. 서버로 가는 것은 가게 이름(검색어)과 기준 동네 좌표뿐이다.
 import { api } from '@/api'
 import { findHeaderRow, type LatLng, type SearchFn, type SearchResult, type Table } from '@/lib/cardImport'
 

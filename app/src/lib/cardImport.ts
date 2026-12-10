@@ -1,22 +1,19 @@
 // 카드(통장) 내역 가져오기: 파일에서 읽은 표를 기록 후보로 바꾸는 순수 로직.
 //
-//  1) 표에서 제목 줄을 찾고, 카드사 포맷(어느 열이 날짜·가맹점·금액인지)으로 줄을 읽는다.
+//  1) 표에서 제목 줄을 찾고, 사용자가 정한 열(어느 열이 날짜·가맹점·금액인지)로 줄을 읽는다.
 //  2) 줄마다 분류한다: 입금·취소 / 배달 / 사람 이름 / 식당 아님 / 가게.
 //  3) 가게 이름으로 찾은 결과(카카오)를 보고 판정한다: 바로 넣기(ready) / 확인 필요(check) / 넣지 않음(skip).
 //
 // 파일 읽기(SheetJS)와 서버 호출은 services/cardImport.ts 가 맡는다. 여기는 화면·네트워크 없이 테스트할 수 있다.
 import type { Candidate } from '@/types'
 
-export interface CardFormat {
-  id: string
-  name: string
+/** 파일의 어느 열이 무엇인지(열 제목). 시각·금액 열은 없을 수 있다(''). */
+export interface FormatColumns {
   dateHeader: string
-  timeHeader: string // 없으면 ''
+  timeHeader: string
   merchantHeader: string
-  amountHeader: string // 없으면 ''
-  mine?: boolean
+  amountHeader: string
 }
-export type FormatColumns = Pick<CardFormat, 'dateHeader' | 'timeHeader' | 'merchantHeader' | 'amountHeader'>
 
 export type Cell = string | number | boolean | Date | null | undefined
 export type Table = Cell[][]
@@ -108,7 +105,7 @@ const firstMatch = (headers: string[], words: RegExp[], skip: string[] = []) => 
   return ''
 }
 
-/** 제목 줄에서 날짜·시간·가맹점·금액 열을 짐작한다(포맷을 등록할 때 미리 골라 두는 값). 못 찾으면 ''. */
+/** 제목 줄에서 날짜·시간·가맹점·금액 열을 짐작한다(항목을 정하는 화면에 미리 골라 두는 값). 못 찾으면 ''. */
 export function guessColumns(headers: string[]): FormatColumns {
   const dateHeader = firstMatch(headers, DATE_WORDS)
   const merchantHeader = firstMatch(headers, MERCHANT_WORDS, [dateHeader])
@@ -121,7 +118,7 @@ const headersOf = (row: Cell[] | undefined) => (row ?? []).map(cellText)
 const hasColumns = (headers: string[], f: FormatColumns) =>
   [f.dateHeader, f.merchantHeader, f.timeHeader, f.amountHeader].every((h) => !h || headers.includes(h))
 
-/** 이 파일에 맞는 포맷을 찾는다: 포맷의 열 제목이 모두 한 줄에 들어 있는 첫 줄. */
+/** 전에 정해 둔 모양 가운데 이 표에 맞는 것을 찾는다: 그 열 제목이 모두 한 줄에 들어 있는 첫 줄. */
 export function matchFormat<T extends FormatColumns>(table: Table, formats: T[]): { format: T; headerRow: number } | null {
   for (let i = 0; i < Math.min(table.length, SCAN_ROWS); i++) {
     const headers = headersOf(table[i])
@@ -132,7 +129,7 @@ export function matchFormat<T extends FormatColumns>(table: Table, formats: T[])
   return null
 }
 
-/** 제목 줄 아래를 포맷대로 읽는다. 날짜나 이름이 없는 줄(합계·빈 줄)은 건너뛴다. */
+/** 제목 줄 아래를 정한 열대로 읽는다. 날짜나 이름이 없는 줄(합계·빈 줄)은 건너뛴다. */
 export function readRows(table: Table, headerRow: number, format: FormatColumns): StatementRow[] {
   const headers = headersOf(table[headerRow])
   const col = (h: string) => (h ? headers.indexOf(h) : -1)

@@ -1,8 +1,9 @@
 <script setup lang="ts">
 // 카드 기록 올리기. 그룹 탭의 그룹마다 있는 버튼으로 연다.
 //  1) 안내: 기준 동네가 필요한 까닭, 개인정보, 암호 걸린 파일은 못 읽는다는 것 등.
-//  2) 준비: 카드사(등록된 포맷) · 기준 동네 · 내역 파일.
-//     카드사가 목록에 없으면 내 파일로 포맷(어느 열이 날짜·가맹점·금액인지)을 등록한다. 등록하면 모든 사용자의 목록에 나온다.
+//  2) 준비: 기준 동네 · 내역 파일 · 항목 정하기.
+//     카드사마다 파일 모양이 달라, 파일을 올리면 어느 열이 날짜·가맹점·금액인지 그 자리에서 정한다(앱이 미리 짐작해 둔다).
+//     한 번 정한 모양은 이 기기에 기억해 두고, 같은 모양의 파일을 올리면 그대로 쓴다.
 //  3) 가게 찾기 → 4) 확인: 바로 넣을 것은 미리 체크, 애매한 것은 직접 고른다 → 고른 것만 그 그룹에 기록으로 넣는다.
 // 올리자마자 넣지 않는 까닭: 같은 이름의 가게가 여러 곳이고, 식당이 아닌 결제가 섞여 있기 때문이다.
 import { computed, ref, watch } from 'vue'
@@ -11,7 +12,7 @@ import { checkbox, chevronDown, chevronUp, closeOutline, documentTextOutline, lo
 import { api } from '@/api'
 import {
   cellText, findHeaderRow, guessColumns, matchFormat, planImport, readRows, uuidV5,
-  type CardFormat, type FormatColumns, type ImportItem, type StatementRow, type Table,
+  type FormatColumns, type ImportItem, type StatementRow, type Table,
 } from '@/lib/cardImport'
 import { findVisited, placeFromCandidate, visitedPlaces } from '@/lib/places'
 import { StatementError, readStatement, searchShops } from '@/services/cardImport'
@@ -32,22 +33,10 @@ const store = useEatsStore()
 const filters = useFiltersStore()
 const groups = useGroupsStore()
 
-type Step = 'guide' | 'setup' | 'format' | 'working' | 'review'
+type Step = 'guide' | 'setup' | 'working' | 'review'
 const step = ref<Step>('guide')
 const failure = ref<string | null>(null)
 const busy = ref(false)
-
-// ── 카드사(포맷) ──
-const formats = ref<CardFormat[]>([])
-const formatsLoaded = ref(false)
-const company = ref('')
-const companies = computed(() => [...new Set(formats.value.map((f) => f.name))])
-const myFormat = computed(() => formats.value.find((f) => f.name === company.value && f.mine) ?? null)
-
-async function loadFormats() {
-  try { formats.value = (await api.importFormats()).formats } catch { failure.value = '카드사 목록을 불러오지 못했어요. 인터넷 연결을 확인해 주세요.' }
-  formatsLoaded.value = true
-}
 
 // ── 기준 동네 ──
 const HOME_KEY = 'oem_import_home'
@@ -83,33 +72,30 @@ async function findRegion() {
   regionBusy.value = false
 }
 
-// ── 내역 파일 ──
+// ── 내역 파일과 항목(열) ──
 const fileInput = ref<HTMLInputElement | null>(null)
 const fileName = ref('')
 const table = ref<Table | null>(null)
-const rows = ref<StatementRow[]>([])
-const fileNote = ref('')
+const headerRow = ref(-1)
+const headers = computed(() => (table.value && headerRow.value >= 0 ? (table.value[headerRow.value] ?? []).map(cellText).filter(Boolean) : []))
+const columns = ref<FormatColumns>({ dateHeader: '', timeHeader: '', merchantHeader: '', amountHeader: '' })
+const columnsOk = computed(() => !!columns.value.dateHeader && !!columns.value.merchantHeader && columns.value.dateHeader !== columns.value.merchantHeader)
+const rows = computed<StatementRow[]>(() => (table.value && headerRow.value >= 0 && columnsOk.value ? readRows(table.value, headerRow.value, columns.value) : []))
 const dayText = (d: Date) => `${d.getFullYear()}.${d.getMonth() + 1}.${d.getDate()}`
+const timeText = (r: StatementRow) => (r.hasTime ? ` ${String(r.at.getHours()).padStart(2, '0')}:${String(r.at.getMinutes()).padStart(2, '0')}` : '')
 const period = computed(() => {
   if (!rows.value.length) return ''
   const times = rows.value.map((r) => r.at.getTime())
   return `${dayText(new Date(Math.min(...times)))} ~ ${dayText(new Date(Math.max(...times)))}`
 })
 
-/** 고른 카드사의 포맷을 먼저 맞춰 보고, 안 맞으면 등록된 다른 카드사의 포맷도 맞춰 본다. */
-function applyFormats() {
-  rows.value = []
-  fileNote.value = ''
-  if (!table.value) return false
-  const own = formats.value.filter((f) => f.name === company.value)
-  const hit = matchFormat(table.value, own) ?? matchFormat(table.value, formats.value)
-  if (!hit) return false
-  if (hit.format.name !== company.value) {
-    fileNote.value = company.value ? `이 파일은 “${hit.format.name}” 모양이라 카드사를 바꿨어요.` : ''
-    company.value = hit.format.name
-  }
-  rows.value = readRows(table.value, hit.headerRow, hit.format)
-  return true
+// 정한 항목은 이 기기에 기억한다(최근 10가지 모양). 같은 열 제목이 있는 파일을 올리면 그대로 쓴다.
+const COLUMNS_KEY = 'oem_import_columns'
+const savedColumns = (): FormatColumns[] => { try { const v = JSON.parse(localStorage.getItem(COLUMNS_KEY) || '[]'); return Array.isArray(v) ? v : [] } catch { return [] } }
+function rememberColumns() {
+  const mine = { ...columns.value }
+  const same = (f: FormatColumns) => f.dateHeader === mine.dateHeader && f.timeHeader === mine.timeHeader && f.merchantHeader === mine.merchantHeader && f.amountHeader === mine.amountHeader
+  localStorage.setItem(COLUMNS_KEY, JSON.stringify([mine, ...savedColumns().filter((f) => !same(f))].slice(0, 10)))
 }
 
 async function onFile(event: Event) {
@@ -120,16 +106,22 @@ async function onFile(event: Event) {
   failure.value = null
   busy.value = true
   try {
-    table.value = await readStatement(file)
-    fileName.value = file.name
-    if (applyFormats()) {
-      if (!rows.value.length) failure.value = '이 파일에서 내역을 한 줄도 읽지 못했어요. 다른 파일인지 확인해 주세요.'
+    const read = await readStatement(file)
+    const at = findHeaderRow(read)
+    if (at < 0) {
+      table.value = null
+      fileName.value = ''
+      failure.value = '이 파일에서 내역의 제목 줄(이용일자, 가맹점명 같은 줄)을 찾지 못했어요. 카드사에서 받은 이용내역 파일인지 확인해 주세요.'
     } else {
-      startFormat() // 등록된 포맷과 맞지 않는다 → 이 파일로 새 포맷을 등록한다
+      table.value = read
+      headerRow.value = at
+      fileName.value = file.name
+      // 전에 정한 모양이 이 파일에 맞으면 그대로, 아니면 열 제목을 보고 짐작한다.
+      const known = matchFormat([read[at]], savedColumns())
+      columns.value = known ? { ...known.format } : guessColumns(headers.value)
     }
   } catch (error) {
     table.value = null
-    rows.value = []
     fileName.value = ''
     const reason = error instanceof StatementError ? error.reason : 'unreadable'
     failure.value = reason === 'password'
@@ -137,55 +129,6 @@ async function onFile(event: Event) {
       : reason === 'empty' ? '파일에 내용이 없어요.' : '읽을 수 없는 파일이에요. 엑셀(.xlsx, .xls)이나 CSV 파일을 올려 주세요.'
   }
   busy.value = false
-}
-
-// ── 포맷 등록 ──
-const headerRow = ref(-1)
-const headers = computed(() => (table.value && headerRow.value >= 0 ? (table.value[headerRow.value] ?? []).map(cellText).filter(Boolean) : []))
-const draft = ref<FormatColumns & { name: string }>({ name: '', dateHeader: '', timeHeader: '', merchantHeader: '', amountHeader: '' })
-const draftRows = computed(() => (table.value && headerRow.value >= 0 && draft.value.dateHeader && draft.value.merchantHeader ? readRows(table.value, headerRow.value, draft.value) : []))
-const timeText = (r: StatementRow) => (r.hasTime ? ` ${String(r.at.getHours()).padStart(2, '0')}:${String(r.at.getMinutes()).padStart(2, '0')}` : '')
-
-function startFormat() {
-  failure.value = null
-  if (!table.value) { fileInput.value?.click(); return }
-  headerRow.value = findHeaderRow(table.value)
-  if (headerRow.value < 0) {
-    failure.value = '이 파일에서 내역의 제목 줄(이용일자, 가맹점명 같은 줄)을 찾지 못했어요. 카드사에서 받은 이용내역 파일인지 확인해 주세요.'
-    return
-  }
-  draft.value = { name: companies.value.includes(company.value) ? '' : company.value, ...guessColumns(headers.value) }
-  step.value = 'format'
-}
-const canSaveFormat = computed(() => !!draft.value.name.trim() && !!draft.value.dateHeader && !!draft.value.merchantHeader && draft.value.dateHeader !== draft.value.merchantHeader && draftRows.value.length > 0)
-async function saveFormat() {
-  if (!canSaveFormat.value) return
-  busy.value = true
-  failure.value = null
-  try {
-    const saved = await api.addImportFormat({ ...draft.value, name: draft.value.name.trim() })
-    formats.value = saved.formats
-    company.value = saved.format.name
-    applyFormats()
-    step.value = 'setup'
-    void notifyInfo(`“${saved.format.name}” 포맷을 등록했어요. 이제 다른 사람의 목록에도 나와요.`)
-  } catch (error) { failure.value = error instanceof Error ? error.message : '포맷을 등록하지 못했어요.' }
-  busy.value = false
-}
-async function removeFormat() {
-  if (!myFormat.value) return
-  busy.value = true
-  try {
-    formats.value = (await api.removeImportFormat(myFormat.value.id)).formats
-    if (!companies.value.includes(company.value)) company.value = ''
-    applyFormats()
-  } catch { failure.value = '포맷을 지우지 못했어요.' }
-  busy.value = false
-}
-function pickCompany(name: string) {
-  company.value = name
-  failure.value = null
-  if (table.value && !applyFormats()) failure.value = `고른 파일이 “${name}” 모양과 달라요. 파일을 다시 고르거나 이 파일로 포맷을 등록해 주세요.`
 }
 
 // ── 가게 찾기와 확인 ──
@@ -209,6 +152,7 @@ const canStart = computed(() => !!home.value && rows.value.length > 0 && !busy.v
 
 async function start() {
   if (!canStart.value || !home.value) return
+  rememberColumns()
   step.value = 'working'
   failure.value = null
   progress.value = { done: 0, total: 0 }
@@ -296,12 +240,9 @@ watch(() => props.group, (group) => {
   failure.value = null
   busy.value = false
   table.value = null
-  rows.value = []
   fileName.value = ''
-  fileNote.value = ''
   entries.value = []
   regions.value = []
-  void loadFormats()
 })
 </script>
 
@@ -327,7 +268,7 @@ watch(() => props.group, (group) => {
             <li><strong>파일은 이 폰 안에서만 읽어요</strong>서버에는 가게 이름과 기준 동네 위치만 보내 가게를 찾아요. 금액·카드번호·승인번호는 보내지도, 저장하지도 않아요.</li>
             <li><strong>암호가 걸린 파일은 읽지 못해요</strong>카드사 파일에 암호가 있으면 엑셀에서 열어 암호 없이 “다른 이름으로 저장”한 파일을 올려 주세요. 엑셀(.xlsx, .xls)과 CSV 를 읽어요.</li>
             <li><strong>올린다고 바로 들어가지 않아요</strong>찾은 가게를 보여 드리고, 고른 것만 넣어요. 같은 이름이 여러 곳이면 어느 곳인지 직접 골라요.</li>
-            <li><strong>카드사마다 파일 모양이 달라요</strong>내 카드사가 목록에 없으면 내 파일로 모양을 한 번 등록해요. 등록하면 다른 사람의 목록에도 그 카드사가 나와요. 이때 서버에 남는 것은 카드사 이름과 열 제목(예: 이용일자, 가맹점명)뿐이에요.</li>
+            <li><strong>카드사마다 파일 모양이 달라요</strong>파일을 올리면 어느 열이 날짜·가게 이름·금액인지 그 자리에서 정해요. 앱이 미리 골라 두니 맞는지만 보면 돼요. 한 번 정하면 같은 모양의 파일은 다음부터 그대로 읽어요.</li>
             <li><strong>넣지 않는 것</strong>배달 앱 결제, 취소·입금, 주차·쇼핑처럼 식당이 아닌 결제, 가게를 찾지 못한 내역.</li>
             <li><strong>메뉴와 별점은 비어 있어요</strong>날짜와 가게만 들어가요. 나중에 기록 탭에서 채울 수 있어요. 시각이 없는 파일은 낮 12시로 넣어요.</li>
             <li><strong>같은 파일을 다시 올려도 돼요</strong>이미 넣은 내역은 두 번 들어가지 않아요.</li>
@@ -337,21 +278,7 @@ watch(() => props.group, (group) => {
         <!-- 2) 준비 -->
         <template v-else-if="step === 'setup'">
           <section class="field">
-            <h3>① 카드사</h3>
-            <div v-if="!formatsLoaded" class="muted"><ion-spinner name="crescent" /> 불러오는 중…</div>
-            <template v-else>
-              <p v-if="!companies.length" class="muted">아직 등록된 카드사가 없어요. 아래에서 내역 파일을 고르면 그 파일로 카드사를 등록할 수 있어요.</p>
-              <div class="chips wrap">
-                <button v-for="name in companies" :key="name" class="chip" :class="{ on: company === name }" :aria-pressed="company === name" @click="pickCompany(name)">{{ name }}</button>
-                <button class="chip add" @click="startFormat">＋ 카드사 추가</button>
-              </div>
-              <p v-if="companies.length" class="muted">내 카드사가 없으면 “카드사 추가”로 내 파일의 모양을 등록해 주세요.</p>
-              <button v-if="myFormat" class="plain-button link" :disabled="busy" @click="removeFormat">내가 등록한 “{{ company }}” 포맷 지우기</button>
-            </template>
-          </section>
-
-          <section class="field">
-            <h3>② 기준 동네</h3>
+            <h3>① 기준 동네</h3>
             <p v-if="home" class="picked"><ion-icon :icon="locateOutline" aria-hidden="true" />{{ home.name }}</p>
             <p v-else class="muted">주로 다니는 동네를 정해 주세요. 그 근처 20km 안에서 먼저 찾아요.</p>
             <div class="row">
@@ -365,48 +292,42 @@ watch(() => props.group, (group) => {
           </section>
 
           <section class="field">
-            <h3>③ 내역 파일</h3>
+            <h3>② 내역 파일</h3>
             <ion-button expand="block" fill="outline" :disabled="busy" @click="fileInput?.click()">
               <ion-spinner v-if="busy" slot="start" name="crescent" /><ion-icon v-else slot="start" :icon="documentTextOutline" />
               {{ fileName ? '다른 파일 고르기' : '내역 파일 고르기' }}
             </ion-button>
             <p v-if="fileName" class="picked file">{{ fileName }}</p>
-            <p v-if="rows.length" class="muted"><strong>{{ company }}</strong> 모양으로 {{ rows.length }}건을 읽었어요 · {{ period }}</p>
-            <p v-if="fileNote" class="muted">{{ fileNote }}</p>
           </section>
-        </template>
 
-        <!-- 2-1) 포맷 등록 -->
-        <template v-else-if="step === 'format'">
-          <p class="lead">이 파일의 모양을 등록해요. 한 번 등록하면 같은 카드사 파일은 누구나 바로 올릴 수 있어요.</p>
-          <p class="muted">서버에 저장되는 것은 카드사 이름과 아래에서 고른 열 제목뿐이에요. 내역은 저장되지 않아요.</p>
-          <label class="field">
-            <h3>카드사 이름</h3>
-            <input v-model="draft.name" class="input" maxlength="20" placeholder="예: 신한카드, 카카오뱅크" />
-          </label>
-          <label class="field">
-            <h3>날짜가 있는 열</h3>
-            <select v-model="draft.dateHeader" class="input"><option value="">고르기</option><option v-for="h in headers" :key="h" :value="h">{{ h }}</option></select>
-          </label>
-          <label class="field">
-            <h3>시각이 있는 열 <span class="muted">날짜 열에 시각이 함께 있거나 없으면 “없음”</span></h3>
-            <select v-model="draft.timeHeader" class="input"><option value="">없음</option><option v-for="h in headers" :key="h" :value="h">{{ h }}</option></select>
-          </label>
-          <label class="field">
-            <h3>가게 이름(가맹점)이 있는 열</h3>
-            <select v-model="draft.merchantHeader" class="input"><option value="">고르기</option><option v-for="h in headers" :key="h" :value="h">{{ h }}</option></select>
-          </label>
-          <label class="field">
-            <h3>금액이 있는 열 <span class="muted">취소·입금을 가려내는 데만 써요</span></h3>
-            <select v-model="draft.amountHeader" class="input"><option value="">없음</option><option v-for="h in headers" :key="h" :value="h">{{ h }}</option></select>
-          </label>
-          <section class="field">
-            <h3>이렇게 읽혀요</h3>
-            <p v-if="!draftRows.length" class="muted">날짜 열과 가게 이름 열을 고르면 처음 몇 줄을 보여 드려요. 아무 줄도 안 나오면 열을 다시 골라 주세요.</p>
-            <ul v-else class="preview">
-              <li v-for="(r, i) in draftRows.slice(0, 4)" :key="i">{{ dayText(r.at) }}{{ timeText(r) }} · {{ r.name }}</li>
-              <li class="muted">모두 {{ draftRows.length }}건</li>
-            </ul>
+          <!-- 파일을 올리면 그 자리에서 어느 열이 무엇인지 정한다. 앱이 미리 골라 둔다. -->
+          <section v-if="table" class="field">
+            <h3>③ 항목 정하기</h3>
+            <p class="muted">파일의 어느 열이 무엇인지 골라 주세요. 미리 골라 둔 것이 맞으면 그대로 두면 돼요.</p>
+            <label class="pick">
+              <span>날짜</span>
+              <select v-model="columns.dateHeader" class="input" aria-label="날짜가 있는 열"><option value="">고르기</option><option v-for="h in headers" :key="h" :value="h">{{ h }}</option></select>
+            </label>
+            <label class="pick">
+              <span>시각</span>
+              <select v-model="columns.timeHeader" class="input" aria-label="시각이 있는 열"><option value="">없음 · 날짜 열에 함께 있음</option><option v-for="h in headers" :key="h" :value="h">{{ h }}</option></select>
+            </label>
+            <label class="pick">
+              <span>가게 이름</span>
+              <select v-model="columns.merchantHeader" class="input" aria-label="가게 이름(가맹점)이 있는 열"><option value="">고르기</option><option v-for="h in headers" :key="h" :value="h">{{ h }}</option></select>
+            </label>
+            <label class="pick">
+              <span>금액</span>
+              <select v-model="columns.amountHeader" class="input" aria-label="금액이 있는 열"><option value="">없음</option><option v-for="h in headers" :key="h" :value="h">{{ h }}</option></select>
+            </label>
+            <p class="muted">금액은 취소·입금을 가려내는 데만 써요. 서버로 보내지 않아요.</p>
+            <p v-if="!rows.length" class="muted">{{ columnsOk ? '고른 열에서 내역을 한 줄도 읽지 못했어요. 열을 다시 골라 주세요.' : '날짜와 가게 이름 열을 골라 주세요.' }}</p>
+            <template v-else>
+              <h3 class="sub">이렇게 읽혀요 <span class="muted">모두 {{ rows.length }}건 · {{ period }}</span></h3>
+              <ul class="preview">
+                <li v-for="(r, i) in rows.slice(0, 4)" :key="i">{{ dayText(r.at) }}{{ timeText(r) }} · {{ r.name }}</li>
+              </ul>
+            </template>
           </section>
         </template>
 
@@ -477,12 +398,8 @@ watch(() => props.group, (group) => {
       <ion-button v-if="step === 'guide'" expand="block" size="large" @click="step = 'setup'">확인했어요</ion-button>
       <template v-else-if="step === 'setup'">
         <ion-button expand="block" size="large" :disabled="!canStart" @click="start">가게 찾기</ion-button>
-        <p v-if="!canStart" class="muted hint">{{ !rows.length ? '내역 파일을 골라 주세요.' : '기준 동네를 정해 주세요.' }}</p>
+        <p v-if="!canStart" class="muted hint">{{ !home ? '기준 동네를 정해 주세요.' : !table ? '내역 파일을 골라 주세요.' : '날짜와 가게 이름 열을 골라 주세요.' }}</p>
       </template>
-      <div v-else-if="step === 'format'" class="two">
-        <ion-button fill="outline" size="large" @click="step = 'setup'">뒤로</ion-button>
-        <ion-button size="large" :disabled="!canSaveFormat || busy" @click="saveFormat"><ion-spinner v-if="busy" slot="start" name="crescent" />포맷 등록</ion-button>
-      </div>
       <div v-else class="two">
         <ion-button fill="outline" size="large" @click="step = 'setup'">뒤로</ion-button>
         <ion-button size="large" :disabled="!chosenCount" @click="register">{{ chosenCount }}건 넣기</ion-button>
@@ -509,7 +426,8 @@ watch(() => props.group, (group) => {
 .input { width: 100%; min-height: 48px; padding: 0 12px; border-radius: 12px; border: 1px solid var(--app-border); background: var(--app-card); color: inherit; font: inherit; font-size: 16px; }
 .row { display: flex; gap: 8px; align-items: center; }
 .row .input { flex: 1; min-width: 0; }
-.chip.add { border-style: dashed; color: var(--ion-color-primary); }
+.pick { display: grid; grid-template-columns: 76px minmax(0, 1fr); align-items: center; gap: 8px; font-size: 15px; font-weight: 700; }
+.field h3.sub { margin-top: 10px; }
 .link { min-height: 44px; display: inline-flex; align-items: center; gap: 4px; color: var(--ion-color-primary); font-size: 15px; font-weight: 700; text-decoration: none; justify-self: start; }
 .picked { display: flex; align-items: center; gap: 6px; margin: 0; font-size: 16px; font-weight: 700; }
 .picked.file { font-weight: 500; word-break: break-all; }
