@@ -30,6 +30,27 @@ export interface PlaceStat {
 export interface MenuCount { name: string; count: number }
 
 /** 메뉴마다 몇 번 먹었는지. 많이 먹은 순, 같으면 최근에 먹은 것이 앞. (eats 는 최신순이어야 한다) */
+/** 기록이 있는 달(현지 시각). key 는 "2026-12". */
+export const monthKey = (iso: string) => {
+  const d = new Date(iso)
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
+}
+export interface MonthCount { key: string; label: string; count: number }
+/** 기록이 있는 달을 최신순으로. 올해가 아닌 달에는 연도를 붙인다("2025년 11월"). */
+export function monthsOf(eats: Eat[], now: Date): MonthCount[] {
+  const counts = new Map<string, number>()
+  for (const eat of eats) counts.set(monthKey(eat.eatenAt), (counts.get(monthKey(eat.eatenAt)) ?? 0) + 1)
+  return [...counts.entries()].sort((a, b) => (a[0] < b[0] ? 1 : -1)).map(([key, count]) => {
+    const [year, month] = key.split('-').map(Number)
+    return { key, label: year === now.getFullYear() ? `${month}월` : `${year}년 ${month}월`, count }
+  })
+}
+
+/** 메뉴 이름을 고친다. 순서는 그대로 두고, 고친 이름이 이미 있으면 하나로 합친다. */
+export function renameMenu(menus: string[], from: string, to: string): string[] {
+  return [...new Set(menus.map((m) => (m === from ? to : m)))]
+}
+
 export function menuCounts(eats: Eat[]): MenuCount[] {
   const counts = new Map<string, number>()
   for (const eat of eats) for (const menu of eat.menus) counts.set(menu, (counts.get(menu) ?? 0) + 1)

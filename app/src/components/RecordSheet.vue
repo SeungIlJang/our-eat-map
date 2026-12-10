@@ -3,17 +3,17 @@
 //  1) 장소 고르기: 현재 위치 주변 후보가 바로 보인다(가본 곳 우선, 가까운 순). 검색은 후보에 없을 때만.
 //  2) 내용: 일시·메뉴·별점·메모는 모두 선택 입력. 바로 저장해도 되고 나중에 채워도 된다.
 import { computed, ref, watch } from 'vue'
-import { IonButton, IonContent, IonFooter, IonIcon, IonModal, IonSearchbar, IonSkeletonText, IonSpinner } from '@ionic/vue'
+import { IonButton, IonContent, IonFooter, IonIcon, IonModal, IonSearchbar, IonSkeletonText, IonSpinner, alertController } from '@ionic/vue'
 import { addCircleOutline, cameraOutline, chevronBack, closeOutline, trashOutline } from 'ionicons/icons'
 import { api, type PlacePayload } from '@/api'
 import { ApiRequestError } from '@/api/client'
 import StarRating from '@/components/StarRating.vue'
 import { quickTimes, relativeDay, timeOfDay, toLocalInput } from '@/lib/datetime'
 import { distanceMeters, findVisited, formatDistance, placeFromCandidate, sortCandidates, visitedPlaces } from '@/lib/places'
-import { menuCounts, menuRanking, rankPlaces } from '@/lib/stats'
+import { menuCounts, menuRanking, rankPlaces, renameMenu } from '@/lib/stats'
 import { currentPosition, lastPosition, locationChoice } from '@/services/location'
 import { cachedMenus, fetchPlaceMenus, idsOfCandidate, idsOfPlace, readMenuBoard, type PlaceIds } from '@/services/placeMenus'
-import { closeRecord, locationIntro, notifyEdited, notifySaved, recordSheet, removeWithUndo, showOnMap } from '@/services/recordSheet'
+import { closeRecord, locationIntro, notifyEdited, notifyInfo, notifySaved, recordSheet, removeWithUndo, showOnMap } from '@/services/recordSheet'
 import { useAuthStore } from '@/stores/auth'
 import { useEatsStore } from '@/stores/eats'
 import { useFiltersStore } from '@/stores/filters'
@@ -245,6 +245,42 @@ function backToPick() {
 function toggleMenu(menu: string) {
   menus.value = menus.value.includes(menu) ? menus.value.filter((m) => m !== menu) : [...menus.value, menu]
 }
+// ── 메뉴 이름 고치기: 메뉴를 길게 누른다 ──
+// 잘못 적은 이름이 이 가게의 지난 기록에도 남아 있으면 칩이 그대로 다시 나오므로, 내가 남긴 이 가게 기록도 함께 고친다.
+let pressTimer: ReturnType<typeof setTimeout> | undefined
+let pressed = false // 길게 누른 뒤 손을 뗄 때 오는 탭(고르기)을 한 번 건너뛴다
+function pressStart(menu: string) {
+  pressed = false
+  clearTimeout(pressTimer)
+  pressTimer = setTimeout(() => { pressed = true; void editMenu(menu) }, 500)
+}
+const pressEnd = () => clearTimeout(pressTimer)
+function tapMenu(menu: string) {
+  if (pressed) { pressed = false; return }
+  toggleMenu(menu)
+}
+/** 이 가게에서 내가 남긴 다른 기록 가운데 이 메뉴가 들어 있는 것. */
+const myEatsWith = (menu: string) => (chosenPlace.value
+  ? store.eats.filter((e) => e.place.id === chosenPlace.value!.id && e.id !== recordSheet.eat?.id && e.userId === auth.user?.id && e.menus.includes(menu))
+  : [])
+async function editMenu(menu: string) {
+  clearTimeout(pressTimer)
+  const others = myEatsWith(menu)
+  const alert = await alertController.create({
+    header: '메뉴 이름 고치기',
+    message: others.length ? `이 가게의 지난 기록 ${others.length}건도 함께 바뀌어요.` : undefined,
+    inputs: [{ name: 'name', type: 'text', value: menu, attributes: { maxlength: 40, enterkeyhint: 'done' } }],
+    buttons: [{ text: '취소', role: 'cancel' }, { text: '고치기', role: 'confirm' }],
+  })
+  await alert.present()
+  const { role, data } = await alert.onDidDismiss()
+  pressed = false
+  const next = String(data?.values?.name ?? '').trim().slice(0, 40)
+  if (role !== 'confirm' || !next || next === menu) return
+  menus.value = renameMenu(menus.value, menu, next)
+  for (const eat of others) store.save({ ...eat, menus: renameMenu(eat.menus, menu, next) }, { id: eat.place.id, name: eat.place.name, type: eat.place.type })
+  void notifyInfo(others.length ? `“${next}”(으)로 고쳤어요. 지난 기록 ${others.length}건도 바뀌었어요.` : `“${next}”(으)로 고쳤어요.`)
+}
 function addMenu(value = menuInput.value) {
   const menu = value.trim().slice(0, 40)
   if (menu && !menus.value.includes(menu)) menus.value = [...menus.value, menu]
@@ -462,8 +498,9 @@ const rowMeta = (row: Row) => [PLACE_TYPE_LABEL[row.type], formatDistance(row.di
 
           <div class="field">
             <span class="label">메뉴 <span class="muted">선택</span></span>
+            <!-- 탭: 고르기 · 길게 누르기: 이름 고치기 -->
             <div v-if="menuChips.length" class="chips wrap">
-              <button v-for="menu in menuChips" :key="menu" class="chip" :class="{ on: menus.includes(menu) }" :aria-pressed="menus.includes(menu)" @click="toggleMenu(menu)">{{ menu }}<span v-if="menuCountOf.get(menu)" class="menu-count">{{ menuCountOf.get(menu) }}번</span></button>
+              <button v-for="menu in menuChips" :key="menu" class="chip menu-chip" :class="{ on: menus.includes(menu) }" :aria-pressed="menus.includes(menu)" @click="tapMenu(menu)" @pointerdown="pressStart(menu)" @pointerup="pressEnd" @pointerleave="pressEnd" @pointercancel="pressEnd" @contextmenu.prevent>{{ menu }}<span v-if="menuCountOf.get(menu)" class="menu-count">{{ menuCountOf.get(menu) }}번</span></button>
             </div>
             <!-- 가게 메뉴: 메뉴판을 읽은 가게는 "메뉴 선택"으로 고른다. 아직 없으면 메뉴판 사진으로 등록한다. -->
             <div class="menu-tools">
@@ -517,6 +554,8 @@ const rowMeta = (row: Row) => [PLACE_TYPE_LABEL[row.type], formatDistance(row.di
 .time-row .chips { flex: 1; min-width: 0; }
 .time-row > .chip { flex: none; }
 .menu-count { font-size: 13px; opacity: 0.7; }
+/* 길게 누를 때 글자 선택·복사 메뉴가 뜨지 않게 한다. */
+.menu-chip { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; touch-action: manipulation; }
 .record-sheet { --border-radius: 20px 20px 0 0; --height: 92%; }
 .sheet-head { display: flex; align-items: center; gap: 8px; padding: 26px 16px 6px; }
 .sheet-head h2 { flex: 1; font-size: 20px; font-weight: 700; margin: 0; }

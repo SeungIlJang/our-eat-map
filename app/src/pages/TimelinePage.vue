@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { IonButton, IonContent, IonHeader, IonIcon, IonPage, IonSkeletonText, IonTitle, IonToolbar, onIonViewDidLeave } from '@ionic/vue'
 import { closeOutline, cloudOfflineOutline, star, trashOutline } from 'ionicons/icons'
 import { dayHeading, dayKey, timeOfDay } from '@/lib/datetime'
@@ -8,6 +8,7 @@ import { useEatsStore } from '@/stores/eats'
 import { useGroupsStore } from '@/stores/groups'
 import ScopeChips from '@/components/ScopeChips.vue'
 import { useScope } from '@/services/scope'
+import { monthKey, monthsOf } from '@/lib/stats'
 import { PLACE_TYPE_LABEL, type Eat } from '@/types'
 
 const store = useEatsStore()
@@ -22,7 +23,14 @@ const owner = (eat: Eat) => {
 }
 
 /** 홈 순위에서 가게를 눌러 들어오면 그 가게의 기록만 보여 준다. 다른 탭으로 나가면 다시 전부 보인다. */
-const shown = computed(() => timelinePlace.value ? scopedEats.value.filter((eat) => eat.place.id === timelinePlace.value!.id) : scopedEats.value)
+const ofPlace = computed(() => timelinePlace.value ? scopedEats.value.filter((eat) => eat.place.id === timelinePlace.value!.id) : scopedEats.value)
+
+/** 달 고르기: 기록이 있는 달만 최신순으로 보여 준다. null 이면 전체. */
+const month = ref<string | null>(null)
+const months = computed(() => monthsOf(ofPlace.value, new Date()))
+// 그룹이나 가게를 바꿔서 고른 달에 기록이 없어지면 전체로 돌아간다.
+watch(months, (list) => { if (month.value && !list.some((m) => m.key === month.value)) month.value = null })
+const shown = computed(() => month.value ? ofPlace.value.filter((eat) => monthKey(eat.eatenAt) === month.value) : ofPlace.value)
 onIonViewDidLeave(() => { timelinePlace.value = null })
 
 /** 날짜별 묶음(최신순). */
@@ -48,14 +56,18 @@ const days = computed(() => {
         <ScopeChips />
         <div v-if="timelinePlace" class="only card">
           <strong class="only-name">{{ timelinePlace.name }}</strong>
-          <span class="only-count">{{ shown.length }}건</span>
+          <span class="only-count">{{ ofPlace.length }}건</span>
           <button class="plain-button only-clear" @click="timelinePlace = null"><ion-icon :icon="closeOutline" aria-hidden="true" />전체 보기</button>
+        </div>
+        <div v-if="months.length > 1" class="chips months" role="group" aria-label="달 고르기">
+          <button class="chip" :class="{ on: month === null }" :aria-pressed="month === null" @click="month = null">전체</button>
+          <button v-for="m in months" :key="m.key" class="chip" :class="{ on: month === m.key }" :aria-pressed="month === m.key" @click="month = m.key">{{ m.label }}<span class="month-count">{{ m.count }}</span></button>
         </div>
         <template v-if="store.firstLoading">
           <div v-for="i in 5" :key="i" class="card item" aria-busy="true"><ion-skeleton-text animated style="width: 50%; height: 20px" /><ion-skeleton-text animated style="width: 75%; height: 16px" /></div>
         </template>
 
-        <div v-else-if="timelinePlace && shown.length === 0" class="empty card">
+        <div v-else-if="timelinePlace && ofPlace.length === 0" class="empty card">
           <h2>이 범위에는 {{ timelinePlace.name }} 기록이 없어요</h2>
           <ion-button fill="outline" @click="timelinePlace = null">전체 보기</ion-button>
         </div>
@@ -97,6 +109,9 @@ const days = computed(() => {
 </template>
 
 <style scoped>
+.months { margin-top: 10px; }
+.months .chip { flex: none; white-space: nowrap; }
+.month-count { margin-left: 4px; font-size: 13px; opacity: 0.7; }
 .only { display: flex; align-items: center; gap: 8px; margin-top: 10px; padding: 4px 6px 4px 14px; background: var(--app-accent-soft); border-color: transparent; }
 .only-name { flex: 0 1 auto; min-width: 0; font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .only-count { flex: none; margin-right: auto; font-size: 15px; color: var(--app-muted); }

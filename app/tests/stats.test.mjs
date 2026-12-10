@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { concentration, filterEats, menuRanking, periodStart, rankPlaces, stalePlaces } from '../src/lib/stats.ts'
+import { concentration, filterEats, menuRanking, monthsOf, periodStart, renameMenu, rankPlaces, stalePlaces } from '../src/lib/stats.ts'
 import { quickTimes, relativeDay } from '../src/lib/datetime.ts'
 import { findVisited, placeFromCandidate, sortCandidates } from '../src/lib/places.ts'
 
@@ -134,4 +134,19 @@ test('메뉴 순위: 같은 이름이라도 곳이 다르면 따로, 한 기록�
   assert.deepEqual(ranked.map((m) => [m.place.id, m.menu, m.count]), [['market', '닭강정', 3], ['market', '고로케', 2], ['other', '닭강정', 1]])
   assert.equal(ranked[0].avgRating, 4.5)
   assert.equal(rankMenus(eats, 'recent')[0].place.id, 'other')
+})
+
+test('메뉴 이름 고치기: 자리는 그대로, 이미 있는 이름이면 합친다', () => {
+  assert.deepEqual(renameMenu(['김치찌게', '계란말이'], '김치찌게', '김치찌개'), ['김치찌개', '계란말이'])
+  assert.deepEqual(renameMenu(['김치찌게', '김치찌개'], '김치찌게', '김치찌개'), ['김치찌개'])
+  assert.deepEqual(renameMenu(['물회'], '없는 메뉴', '조개찜'), ['물회'])
+})
+
+test('기록이 있는 달: 최신순, 올해가 아니면 연도를 붙인다', () => {
+  const eats = [eat('a', new Date(2026, 11, 8, 12)), eat('a', new Date(2026, 11, 1, 0, 30)), eat('b', new Date(2026, 9, 31, 23, 50)), eat('b', new Date(2025, 10, 7, 23))]
+  assert.deepEqual(monthsOf(eats, now), [
+    { key: '2026-12', label: '12월', count: 2 },
+    { key: '2026-10', label: '10월', count: 1 },
+    { key: '2025-11', label: '2025년 11월', count: 1 },
+  ])
 })
