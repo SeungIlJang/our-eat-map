@@ -232,7 +232,7 @@ async function refresh(event: CustomEvent) {
 
         <!-- 초대하기 -->
         <template v-if="sheet.mode === 'invite' && invited">
-          <p class="muted"><strong>{{ invited.name }}</strong> 그룹에 초대할 사람에게 링크를 보내세요. 받은 사람이 누르면 바로 들어옵니다.</p>
+          <p class="muted"><strong>{{ invited.name }}</strong> 그룹에 초대할 사람에게 링크를 보내세요. 받은 사람은 링크에서 앱을 설치한 뒤 “그룹에 참여하기”를 누르면 들어옵니다.</p>
           <ion-button expand="block" size="large" @click="share"><ion-icon slot="start" :icon="shareSocialOutline" />초대 링크 보내기</ion-button>
           <div class="code-box">
             <div class="grow">

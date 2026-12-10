@@ -24,7 +24,7 @@ export const inviteText = (group: Group) => {
   const link = inviteLink(group)
   return [
     `모두의 먹지도 “${group.name}” 그룹에 초대합니다.`,
-    link ? `아래 링크를 누르면 바로 들어옵니다.\n${link}` : null,
+    link ? `아래 링크에서 ① 앱을 설치한 뒤 ② “그룹에 참여하기”를 누르면 들어옵니다.\n${link}` : null,
     `${link ? '링크가 안 열리면 ' : ''}앱의 그룹 탭 → “코드로 참여”에 초대 코드 ${code} 를 넣어 주세요.`,
   ].filter(Boolean).join('\n')
 }
