@@ -450,7 +450,8 @@ const rowMeta = (row: Row) => [PLACE_TYPE_LABEL[row.type], formatDistance(row.di
 
           <div class="field">
             <span class="label">언제 <span class="muted">{{ timeSummary }}</span></span>
-            <div class="chips">
+            <!-- 한 줄로 밀면 끝의 "직접 선택"이 화면 밖에 숨는다. 줄을 바꿔 다섯 개가 늘 다 보이게 한다. -->
+            <div class="chips wrap">
               <button v-for="option in times" :key="option.label" class="chip" :class="{ on: !customTime && timeLabel === option.label }" @click="pickTime(option)">{{ option.label }}</button>
               <button class="chip" :class="{ on: customTime }" @click="customTime = true">직접 선택</button>
             </div>
