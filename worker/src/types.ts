@@ -3,6 +3,7 @@ import type { Hono } from 'hono'
 export type Bindings = {
   DB: D1Database
   ASSETS: Fetcher // public/ 의 정적 파일(OTA 묶음)
+  AI?: Ai // 메뉴판 사진 읽기(Workers AI). 없으면 그 기능만 빠진다.
   JWT_SECRET_KEY: string
   APP_ENV: string // 'local' 일 때만 개발용 로그인이 열린다.
   CORS_ORIGINS: string

@@ -3,8 +3,8 @@
 //  1) 장소 고르기: 현재 위치 주변 후보가 바로 보인다(가본 곳 우선, 가까운 순). 검색은 후보에 없을 때만.
 //  2) 내용: 일시·메뉴·별점·메모는 모두 선택 입력. 바로 저장해도 되고 나중에 채워도 된다.
 import { computed, ref, watch } from 'vue'
-import { IonButton, IonContent, IonFooter, IonIcon, IonModal, IonSearchbar, IonSkeletonText } from '@ionic/vue'
-import { addCircleOutline, chevronBack, closeOutline, trashOutline } from 'ionicons/icons'
+import { IonButton, IonContent, IonFooter, IonIcon, IonModal, IonSearchbar, IonSkeletonText, IonSpinner } from '@ionic/vue'
+import { addCircleOutline, cameraOutline, chevronBack, closeOutline, trashOutline } from 'ionicons/icons'
 import { api, type PlacePayload } from '@/api'
 import { ApiRequestError } from '@/api/client'
 import StarRating from '@/components/StarRating.vue'
@@ -12,6 +12,7 @@ import { quickTimes, relativeDay, timeOfDay, toLocalInput } from '@/lib/datetime
 import { distanceMeters, findVisited, formatDistance, placeFromCandidate, sortCandidates, visitedPlaces } from '@/lib/places'
 import { menuCounts, menuRanking, rankPlaces } from '@/lib/stats'
 import { currentPosition, lastPosition, locationChoice } from '@/services/location'
+import { cachedMenus, fetchPlaceMenus, idsOfCandidate, idsOfPlace, readMenuBoard, type PlaceIds } from '@/services/placeMenus'
 import { closeRecord, locationIntro, notifyEdited, notifySaved, recordSheet, removeWithUndo, showOnMap } from '@/services/recordSheet'
 import { useAuthStore } from '@/stores/auth'
 import { useEatsStore } from '@/stores/eats'
@@ -156,6 +157,54 @@ const menuChips = computed(() => [...new Set([...placeMenuCounts.value.map((m) =
 const positionMode = ref<'here' | 'map'>('here')
 const askPosition = computed(() => !!chosenCandidate.value && chosenCandidate.value.source === 'custom' && chosenCandidate.value.lat === null)
 /** 새 메뉴를 적는 동안 보여 주는 자동완성(내가 적었던 모든 메뉴에서). */
+// ── 가게 메뉴(메뉴판 사진에서 읽은 것) ──
+// 메뉴판을 읽은 가게에는 "메뉴 선택" 버튼이 생기고, 누르면 그 가게의 메뉴를 눌러서 고른다.
+const shopMenus = ref<string[]>([])
+/** 읽었지만 아직 서버에 등록하지 못한 메뉴(처음 기록하는 가게). 저장할 때 함께 보낸다. */
+const pendingBoard = ref<string[]>([])
+const pickerOpen = ref(false)
+const boardBusy = ref(false)
+const boardMessage = ref('')
+const boardInput = ref<HTMLInputElement | null>(null)
+const chosenIds = computed<PlaceIds | null>(() => (chosenPlace.value ? idsOfPlace(chosenPlace.value) : chosenCandidate.value ? idsOfCandidate(chosenCandidate.value) : null))
+const mergeMenus = (a: string[], b: string[]) => [...new Set([...a, ...b])]
+
+// 장소를 고르면 그 가게의 메뉴를 불러온다. 기기에 적어 둔 것을 먼저 보이고, 서버 것이 오면 바꾼다.
+watch(chosenIds, async (ids) => {
+  shopMenus.value = ids ? cachedMenus(ids) : []
+  pendingBoard.value = []
+  pickerOpen.value = false
+  boardMessage.value = ''
+  if (!ids) return
+  const menus = await fetchPlaceMenus(ids)
+  if (chosenIds.value === ids) shopMenus.value = mergeMenus(menus, pendingBoard.value)
+})
+
+async function onBoardPicked(event: Event) {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  input.value = '' // 같은 사진을 다시 골라도 change 가 오게 한다
+  const ids = chosenIds.value
+  if (!file || !ids || boardBusy.value) return
+  boardBusy.value = true
+  boardMessage.value = ''
+  try {
+    const result = await readMenuBoard(file, ids)
+    if (chosenIds.value !== ids) return // 읽는 동안 다른 장소로 바꿨다
+    if (!result.read.length) { boardMessage.value = '메뉴를 찾지 못했어요. 메뉴판이 크고 또렷하게 나오게 다시 찍어 주세요.'; return }
+    const before = shopMenus.value.length
+    shopMenus.value = mergeMenus(shopMenus.value, result.menus)
+    if (!result.saved) pendingBoard.value = mergeMenus(pendingBoard.value, result.read)
+    const added = shopMenus.value.length - before
+    boardMessage.value = added ? `메뉴 ${added}개를 이 가게에 등록했어요. 먹은 메뉴를 골라 주세요.` : '이미 등록된 메뉴예요. 먹은 메뉴를 골라 주세요.'
+    pickerOpen.value = true
+  } catch (error) {
+    boardMessage.value = error instanceof ApiRequestError ? error.message : '메뉴판을 읽지 못했습니다.'
+  } finally {
+    boardBusy.value = false
+  }
+}
+
 const menuSuggestions = computed(() => {
   const q = menuInput.value.trim()
   if (!q) return []
@@ -243,6 +292,7 @@ function save() {
     menus: menus.value,
     source: before?.source ?? 'manual',
   }
+  if (pendingBoard.value.length) payload = { ...payload, menuBoard: pendingBoard.value }
   store.save(eat, payload)
   groups.use(eat.groupId)
   closeRecord()
@@ -412,6 +462,19 @@ const rowMeta = (row: Row) => [PLACE_TYPE_LABEL[row.type], formatDistance(row.di
             <div v-if="menuChips.length" class="chips wrap">
               <button v-for="menu in menuChips" :key="menu" class="chip" :class="{ on: menus.includes(menu) }" :aria-pressed="menus.includes(menu)" @click="toggleMenu(menu)">{{ menu }}<span v-if="menuCountOf.get(menu)" class="menu-count">{{ menuCountOf.get(menu) }}번</span></button>
             </div>
+            <!-- 가게 메뉴: 메뉴판을 읽은 가게는 "메뉴 선택"으로 고른다. 아직 없으면 메뉴판 사진으로 등록한다. -->
+            <div class="menu-tools">
+              <button v-if="shopMenus.length" type="button" class="plain-button tool primary" :aria-expanded="pickerOpen" @click="pickerOpen = !pickerOpen">메뉴 선택 <span class="menu-count">{{ shopMenus.length }}</span></button>
+              <button type="button" class="plain-button tool" :disabled="boardBusy" @click="boardInput?.click()">
+                <ion-spinner v-if="boardBusy" name="crescent" /><ion-icon v-else :icon="cameraOutline" aria-hidden="true" />
+                {{ boardBusy ? '메뉴판 읽는 중…' : shopMenus.length ? '메뉴판 더 읽기' : '메뉴판 사진으로 읽기' }}
+              </button>
+              <input ref="boardInput" class="visually-hidden" type="file" accept="image/*" tabindex="-1" aria-hidden="true" @change="onBoardPicked" />
+            </div>
+            <p v-if="boardMessage" class="muted board-message" aria-live="polite">{{ boardMessage }}</p>
+            <div v-if="pickerOpen && shopMenus.length" class="menu-picker" role="group" aria-label="이 가게의 메뉴">
+              <button v-for="menu in shopMenus" :key="menu" type="button" class="chip" :class="{ on: menus.includes(menu) }" :aria-pressed="menus.includes(menu)" @click="toggleMenu(menu)">{{ menu }}</button>
+            </div>
             <div class="menu-add">
               <input v-model="menuInput" class="input" maxlength="40" placeholder="새 메뉴 입력" enterkeyhint="done" @keydown.enter.prevent="addMenu()" />
               <ion-button fill="outline" :disabled="!menuInput.trim()" @click="addMenu()">추가</ion-button>
@@ -479,6 +542,15 @@ ion-searchbar { padding: 4px 10px; --border-radius: 12px; }
 .input.fixed:focus { outline: none; }
 .repick { flex: none; min-height: 48px; padding: 0 14px; border: 1px solid var(--app-border); border-radius: 12px; color: var(--ion-color-primary); font-size: 15px; font-weight: 700; white-space: nowrap; }
 .input:focus { outline: 2px solid var(--ion-color-primary); outline-offset: -1px; }
+.menu-tools { display: flex; flex-wrap: wrap; gap: 8px; }
+.tool { display: inline-flex; align-items: center; gap: 6px; min-height: 48px; padding: 0 14px; border: 1px solid var(--app-border); border-radius: 12px; font-size: 15px; font-weight: 700; color: var(--ion-color-primary); white-space: nowrap; }
+.tool.primary { background: var(--ion-color-primary); border-color: var(--ion-color-primary); color: var(--ion-color-primary-contrast); }
+.tool:disabled { opacity: 0.6; }
+.tool ion-icon { font-size: 20px; }
+.tool ion-spinner { width: 18px; height: 18px; }
+.board-message { margin: 0; font-size: 14px; }
+.menu-picker { display: flex; flex-wrap: wrap; gap: 8px; max-height: 240px; overflow-y: auto; padding: 10px; border: 1px solid var(--app-border); border-radius: 12px; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
 .menu-add { display: flex; gap: 8px; align-items: center; }
 .menu-add .input { flex: 1; min-width: 0; }
 .menu-add ion-button { flex: none; min-height: 48px; margin: 0; white-space: nowrap; }

@@ -1,3 +1,4 @@
+import { cleanMenuNames } from './menuBoard.ts'
 import type { Row } from '../types.ts'
 import { invalid } from './http.ts'
 import { PLACE_TYPES, validCoord, type PlaceType } from './places.ts'
@@ -58,6 +59,7 @@ export type PlaceInput = {
   device: { lat: number; lng: number } | null // 기록할 때의 기기 위치(카카오 장소의 좌표로 쓴다)
   hint: { lat: number; lng: number } | null // 검색 결과의 가게 위치. 공공데이터와 짝을 찾고, 기기 위치가 없으면 좌표로 저장한다
   address: string | null
+  menuBoard: string[] // 메뉴판 사진에서 읽은 메뉴(처음 기록하는 가게라 아직 등록하지 못한 것)
 }
 
 export const parsePlace = (value: unknown): PlaceInput => {
@@ -78,5 +80,6 @@ export const parsePlace = (value: unknown): PlaceInput => {
     device: coord(p.deviceLat, p.deviceLng),
     hint: coord(p.hintLat, p.hintLng),
     address: text(p.address, 200) || null,
+    menuBoard: cleanMenuNames(p.menuBoard),
   }
 }

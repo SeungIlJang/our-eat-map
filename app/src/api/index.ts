@@ -16,6 +16,8 @@ export interface PlacePayload {
   deviceLng?: number
   hintLat?: number
   hintLng?: number
+  /** 메뉴판 사진에서 읽었지만 아직 서버에 등록하지 못한 메뉴(처음 기록하는 가게). 기록을 저장할 때 그 가게의 메뉴로 등록된다. */
+  menuBoard?: string[]
 }
 
 export interface EatPayload {
@@ -41,6 +43,10 @@ export interface WishPayload {
 export type SourceStatus = 'ok' | 'off' | 'error'
 export interface CandidateResult { candidates: Candidate[]; sources: { public?: SourceStatus; kakao?: SourceStatus } }
 
+/** 가게를 가리키는 id 들(장소 id, 공공데이터 id, 카카오 place id 중 아는 것). */
+type PlaceIdsParam = { placeId?: string | null; publicId?: string | null; kakaoPlaceId?: string | null }
+const idEntries = (ids: PlaceIdsParam) => Object.entries(ids).filter((e): e is [string, string] => typeof e[1] === 'string' && e[1].length > 0)
+
 const at = (pos?: LatLng | null) => (pos ? `&lat=${pos.lat}&lng=${pos.lng}` : '')
 
 export const api = {
@@ -62,5 +68,12 @@ export const api = {
   putWish: (id: string, payload: WishPayload) => request<Wish>('PUT', `/wishes/${id}`, payload),
   deleteWish: (id: string) => request<null>('DELETE', `/wishes/${id}`),
   setPlaceLocation: (id: string, pos: LatLng) => request<Place>('PUT', `/places/${id}/location`, pos),
+  placeMenus: (ids: PlaceIdsParam) => request<{ menus: string[] }>('GET', `/places/menus?${new URLSearchParams(idEntries(ids))}`),
+  readMenuBoard: (file: File, ids: PlaceIdsParam) => {
+    const form = new FormData()
+    form.append('file', file)
+    for (const [key, value] of idEntries(ids)) form.append(key, value)
+    return request<{ read: string[]; menus: string[]; saved: boolean }>('POST', '/vision/menu', form)
+  },
   search: (query: string, pos?: LatLng | null) => request<CandidateResult>('GET', `/places/search?q=${encodeURIComponent(query)}${at(pos)}`),
 }

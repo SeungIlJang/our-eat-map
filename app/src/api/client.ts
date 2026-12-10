@@ -23,19 +23,21 @@ export class ApiRequestError extends Error {
 let onUnauthorized: () => void = () => {}
 export const setUnauthorizedHandler = (handler: () => void) => { onUnauthorized = handler }
 
+/** body 가 FormData 면 파일 업로드로 보낸다(사진 읽기처럼 오래 걸리는 요청이라 더 기다린다). */
 export async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+  const isForm = typeof FormData !== 'undefined' && body instanceof FormData
   const controller = new AbortController()
-  const timer = setTimeout(() => controller.abort(), 12000)
+  const timer = setTimeout(() => controller.abort(), isForm ? 60000 : 12000)
   let res: Response
   try {
     const token = getToken()
     res = await fetch(API_BASE_URL + path, {
       method,
       headers: {
-        ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+        ...(body !== undefined && !isForm ? { 'Content-Type': 'application/json' } : {}),
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
       },
-      body: body !== undefined ? JSON.stringify(body) : undefined,
+      body: isForm ? (body as FormData) : body !== undefined ? JSON.stringify(body) : undefined,
       signal: controller.signal,
     })
   } catch {

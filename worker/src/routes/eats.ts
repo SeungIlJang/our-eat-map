@@ -1,3 +1,4 @@
+import { addPlaceMenus } from './menus.ts'
 import type { App, Row } from '../types.ts'
 import { ApiError, invalid, notFoundError, ok, readBody } from '../lib/http.ts'
 import { findPublicMatch, publicInRadius } from '../lib/places.ts'
@@ -142,6 +143,8 @@ export function registerEatRoutes(app: App) {
       db.prepare('DELETE FROM eat_menus WHERE eat_id = ?').bind(id),
       ...eat.menus.map((name, i) => db.prepare('INSERT INTO eat_menus(eat_id,position,menu_name) VALUES(?,?,?)').bind(id, i, name)),
     ])
+    // 메뉴판을 읽어 둔 처음 가는 가게: 장소가 생겼으니 이제 그 가게의 메뉴로 등록한다.
+    await addPlaceMenus(db, placeId, userId, place.menuBoard)
     const row = await db.prepare(`${EAT_SELECT} WHERE e.id = ?`).bind(id).first<Row>()
     return c.json(ok(eatJson(row!, eat.menus)))
   })

@@ -61,6 +61,15 @@ npm run dev                        # http://localhost:5173 → "개발용 로그
 - 둘 다 그룹의 목록이다(구성원이면 누구나 올리고 고치고 지운다). 장소는 적은 글자 그대로 두고 지도 장소와 연결하지 않는다.
 - 기록과 같은 방식으로 기기에 먼저 저장하고 서버로 올린다(오프라인에서 올려도 연결되면 올라간다).
 
+## 가게 메뉴 (메뉴판 사진 읽기)
+
+- 기록 화면의 "메뉴판 사진으로 읽기"로 사진을 고르면, 서버가 Cloudflare Workers AI 로 메뉴 이름만 읽어 **그 가게의 메뉴**(`place_menus`)로 등록한다. 사진은 저장하지 않는다.
+- 메뉴가 등록된 가게는 기록 화면에 "메뉴 선택" 버튼이 생기고, 눌러서 먹은 메뉴를 고른다. 장소처럼 가게 메뉴도 모든 사용자가 함께 쓴다.
+- 처음 기록하는 가게(아직 서버에 없는 곳)는 읽은 메뉴를 기록 저장에 실어 보내(`place.menuBoard`) 그때 등록한다.
+- 무료로 쓴다: Workers AI 무료 한도는 **계정 전체** 하루 10,000 뉴런(UTC 자정 초기화)이고 house-item 과 나눠 쓴다. 실측으로 메뉴판 한 장에 약 46 뉴런. 한도는 `worker/src/lib/menuBoard.ts` 의 `MENU_LIMITS`(사용자당 하루 5회, 전체 하루 15회)에 있다.
+- 키는 없다. `wrangler.jsonc` 의 `ai` 바인딩으로 켠다. 로컬 `wrangler dev` 에서도 실제 Workers AI 를 부르므로 Cloudflare 로그인이 필요하고 사용량이 든다.
+- 규칙은 `worker/src/routes/menus.ts`, `worker/src/lib/menuBoard.ts`, `app/src/services/placeMenus.ts` 에 있다.
+
 ## 키와 시크릿
 
 코드에 넣지 않는다. 로컬은 `worker/.dev.vars` 와 `app/.env`, 운영은 `npx wrangler secret put <이름>`.
