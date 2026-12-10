@@ -34,6 +34,13 @@ export function showOnMap(placeId: string) {
   navigate('/tabs/map')
 }
 
+/** 기록 탭에서 이 가게의 기록만 보여 준다(홈 순위에서 가게를 눌렀을 때). null 이면 전부. */
+export const timelinePlace = ref<{ id: string; name: string } | null>(null)
+export function showPlaceRecords(place: { id: string; name: string }) {
+  timelinePlace.value = { id: place.id, name: place.name }
+  navigate('/tabs/timeline')
+}
+
 let current: HTMLIonToastElement | null = null
 
 /**

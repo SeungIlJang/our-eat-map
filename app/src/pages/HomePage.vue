@@ -11,7 +11,7 @@ import { relativeDay } from '@/lib/datetime'
 import { findVisited, formatDistance, visitedPlaces } from '@/lib/places'
 import { PERIOD_LABEL, concentration, filterEats, menuCountText, rankMenus, rankPlaces, stalePlaces, type Period, type RankSort } from '@/lib/stats'
 import { currentPosition, locationChoice } from '@/services/location'
-import { locationIntro, openRecord, openRecordWith, recordAgain } from '@/services/recordSheet'
+import { locationIntro, openRecord, openRecordWith, recordAgain, showPlaceRecords } from '@/services/recordSheet'
 import { useEatsStore } from '@/stores/eats'
 import ScopeChips from '@/components/ScopeChips.vue'
 import WishHome from '@/components/WishHome.vue'
@@ -173,7 +173,8 @@ const rating = (value: number | null) => (value === null ? null : value.toFixed(
           <ol v-else class="ranking">
             <li v-for="(item, index) in visibleRanking" :key="item.place.id" class="card rank">
               <span class="no" :class="{ top: index < 3 }">{{ index + 1 }}</span>
-              <div class="body">
+              <!-- 가게를 누르면 기록 탭으로 가서 이 가게의 기록만 본다. -->
+              <button class="plain-button body" :aria-label="`${item.place.name} 기록 보기`" @click="showPlaceRecords(item.place)">
                 <div class="name">{{ item.place.name }}</div>
                 <div class="meta">
                   <span>{{ PLACE_TYPE_LABEL[item.place.type] }}</span>
@@ -182,7 +183,7 @@ const rating = (value: number | null) => (value === null ? null : value.toFixed(
                   <span>{{ relativeDay(item.lastEatenAt) }}</span>
                 </div>
                 <div v-if="item.menus.length" class="menus">{{ menuCountText(item.menus) }}</div>
-              </div>
+              </button>
               <button class="again" :aria-label="`${item.place.name} 또 갔어요`" @click="recordAgain(item.place)">또<br />갔어요</button>
             </li>
           </ol>
@@ -264,6 +265,7 @@ ion-title { font-weight: 800; font-size: 20px; }
 .no { flex: none; width: 28px; text-align: center; font-size: 18px; font-weight: 800; color: var(--app-muted); }
 .no.top { color: var(--ion-color-primary); }
 .body { flex: 1; min-width: 0; }
+button.body { display: block; min-height: 52px; }
 .name { font-size: 17px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .meta { display: flex; flex-wrap: wrap; column-gap: 10px; font-size: 14px; color: var(--app-muted); margin-top: 2px; }
 .meta strong { color: var(--ion-text-color, inherit); }
