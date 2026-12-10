@@ -193,6 +193,30 @@ export const kakaoKeyword = async (key: string, query: string, origin?: { lat: n
   return docs.map((d) => kakaoToCandidate(d, origin)).filter((v): v is Candidate => v !== null)
 }
 
+/** 카드 내역 가져오기용 키워드 검색: 기준 위치 근처만(near) 또는 전국. 전국에 몇 곳인지(total)도 돌려준다. */
+export const kakaoKeywordCount = async (key: string, query: string, near?: { lat: number; lng: number; radius: number }) => {
+  const url = new URL('https://dapi.kakao.com/v2/local/search/keyword.json')
+  url.searchParams.set('query', query)
+  url.searchParams.set('size', '15')
+  if (near) {
+    url.searchParams.set('x', String(near.lng)); url.searchParams.set('y', String(near.lat))
+    url.searchParams.set('radius', String(near.radius)); url.searchParams.set('sort', 'distance')
+  }
+  const res = await fetch(url, { headers: { Authorization: `KakaoAK ${key}` } })
+  if (!res.ok) throw new Error(`kakao keyword ${res.status}`)
+  const body = await res.json<{ documents?: Record<string, any>[]; meta?: { total_count?: number } }>()
+  const items = (body.documents ?? []).map((d) => kakaoToCandidate(d, near)).filter((v): v is Candidate => v !== null)
+  return { total: Number(body.meta?.total_count ?? items.length), items }
+}
+
+/** 동네 이름(예: "성산동", "망원동 57")으로 좌표를 찾는다. */
+export const kakaoAddress = async (key: string, query: string) => {
+  const docs = await kakaoFetch(key, 'address.json', { query, size: '10' })
+  return docs
+    .map((d) => ({ name: String(d.address_name ?? ''), lat: Number(d.y), lng: Number(d.x) }))
+    .filter((v) => v.name && validCoord(v.lat, v.lng))
+}
+
 // ── 공공데이터: 소상공인시장진흥공단 상가(상권)정보 ─────────────────
 // 반경 내 상가업소 조회(storeListInRadius). 음식 대분류(I2) 전부와, 소매 대분류(G2) 중 편의점(G20405)만 쓴다.
 // 편의점 소분류로 바로 조회하면 0.8초씩 걸리고 가끔 5초 뒤 500 이 온다. 소매 전체를 받아 거르는 쪽이 0.2초로 빠르다.

@@ -4,7 +4,7 @@
 import { computed, nextTick, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { IonButton, IonContent, IonFooter, IonHeader, IonIcon, IonModal, IonPage, IonRefresher, IonRefresherContent, IonReorder, IonReorderGroup, IonSkeletonText, IonSpinner, IonTitle, IonToolbar, actionSheetController, alertController } from '@ionic/vue'
-import { copyOutline, ellipsisHorizontal, personAddOutline, reorderThreeOutline, shareSocialOutline } from 'ionicons/icons'
+import { cardOutline, copyOutline, ellipsisHorizontal, personAddOutline, reorderThreeOutline, shareSocialOutline } from 'ionicons/icons'
 import { ApiRequestError } from '@/api/client'
 import { inviteLink, inviteText, shareInvite } from '@/services/invite'
 import { notifyError, notifyInfo } from '@/services/recordSheet'
@@ -13,6 +13,7 @@ import { useEatsStore } from '@/stores/eats'
 import { useWishesStore } from '@/stores/wishes'
 import { useFiltersStore } from '@/stores/filters'
 import { useGroupsStore } from '@/stores/groups'
+import CardImportSheet from '@/components/CardImportSheet.vue'
 import type { Group } from '@/types'
 
 const router = useRouter()
@@ -20,6 +21,9 @@ const auth = useAuthStore()
 const eats = useEatsStore()
 const filters = useFiltersStore()
 const groups = useGroupsStore()
+
+/** 카드 기록을 올릴 그룹. null 이면 닫혀 있다. */
+const importGroup = ref<Group | null>(null)
 
 /** 그룹별 기록 수·간 곳 수. */
 const summary = computed(() => {
@@ -215,6 +219,8 @@ async function refresh(event: CustomEvent) {
               <ion-button @click="openSheet('invite', g)"><ion-icon slot="start" :icon="personAddOutline" />초대하기</ion-button>
               <ion-button fill="outline" @click="view(g)">기록 보기</ion-button>
             </div>
+            <!-- 카드사 이용내역 파일에서 식당을 찾아 이 그룹의 기록으로 넣는다. -->
+            <ion-button class="upload" expand="block" fill="clear" @click="importGroup = g"><ion-icon slot="start" :icon="cardOutline" />카드기록업로드</ion-button>
           </div>
         </ion-reorder-group>
       </div>
@@ -264,10 +270,12 @@ async function refresh(event: CustomEvent) {
         </form>
       </div>
     </ion-modal>
+    <CardImportSheet :group="importGroup" @close="importGroup = null" />
   </ion-page>
 </template>
 
 <style scoped>
+.upload { margin: 2px 0 -6px; min-height: 44px; }
 ion-title { font-weight: 800; font-size: 20px; }
 .page { max-width: 640px; margin: 0 auto; padding: 0 16px 24px; }
 .lead { margin: 4px 4px 12px; }
