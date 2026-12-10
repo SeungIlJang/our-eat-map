@@ -450,9 +450,11 @@ const rowMeta = (row: Row) => [PLACE_TYPE_LABEL[row.type], formatDistance(row.di
 
           <div class="field">
             <span class="label">언제 <span class="muted">{{ timeSummary }}</span></span>
-            <!-- 한 줄로 밀면 끝의 "직접 선택"이 화면 밖에 숨는다. 줄을 바꿔 다섯 개가 늘 다 보이게 한다. -->
-            <div class="chips wrap">
-              <button v-for="option in times" :key="option.label" class="chip" :class="{ on: !customTime && timeLabel === option.label }" @click="pickTime(option)">{{ option.label }}</button>
+            <!-- 한 줄. 앞의 네 개는 옆으로 밀고, "직접 선택"은 밀려 숨지 않게 오른쪽 끝에 고정한다. -->
+            <div class="time-row">
+              <div class="chips">
+                <button v-for="option in times" :key="option.label" class="chip" :class="{ on: !customTime && timeLabel === option.label }" @click="pickTime(option)">{{ option.label }}</button>
+              </div>
               <button class="chip" :class="{ on: customTime }" @click="customTime = true">직접 선택</button>
             </div>
             <input v-if="customTime" class="input" type="datetime-local" aria-label="먹은 일시" :value="toLocalInput(eatenAt)" :max="toLocalInput(new Date())" @change="setCustomTime(($event.target as HTMLInputElement).value)" />
@@ -511,6 +513,9 @@ const rowMeta = (row: Row) => [PLACE_TYPE_LABEL[row.type], formatDistance(row.di
 </template>
 
 <style scoped>
+.time-row { display: flex; align-items: center; gap: 8px; }
+.time-row .chips { flex: 1; min-width: 0; }
+.time-row > .chip { flex: none; }
 .menu-count { font-size: 13px; opacity: 0.7; }
 .record-sheet { --border-radius: 20px 20px 0 0; --height: 92%; }
 .sheet-head { display: flex; align-items: center; gap: 8px; padding: 26px 16px 6px; }

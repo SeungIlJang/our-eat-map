@@ -253,7 +253,8 @@ ion-title { font-weight: 800; font-size: 20px; }
 .sort button { min-height: 44px; padding: 0 12px; border: 0; background: none; color: var(--app-muted); font: inherit; font-size: 15px; }
 .sort button.on { color: var(--ion-color-primary); font-weight: 700; }
 
-.ranking, .simple { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
+/* 칸 너비를 화면에 묶는다. 그냥 두면 줄바꿈 없는 긴 메뉴 줄만큼 카드가 넓어져 오른쪽 버튼이 화면 밖으로 밀린다. */
+.ranking, .simple { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
 .rank { display: flex; align-items: center; gap: 12px; padding: 12px 12px 12px 14px; }
 .rank.skeleton { display: block; margin-top: 8px; }
 .no { flex: none; width: 28px; text-align: center; font-size: 18px; font-weight: 800; color: var(--app-muted); }
