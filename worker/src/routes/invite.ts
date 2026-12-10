@@ -7,12 +7,14 @@ import type { App } from '../types.ts'
 import { normalizeInviteCode } from './groups.ts'
 
 const APP_SCHEME = 'com.oureatmap.app'
+// 앱을 받는 곳. 지금은 내부 테스트 중이라 테스터 참여 링크다. 스토어에 공개하면 스토어 주소로 바꾼다.
+const INSTALL_URL = 'https://play.google.com/apps/internaltest/4701002937105432724'
 
 export const invitePage = (code: string) => {
   const pretty = `${code.slice(0, 4)}-${code.slice(4)}`
-  const appLink = `${APP_SCHEME}://join?code=${code}`
   // 안드로이드 크롬·카카오톡 내장 브라우저는 intent 주소여야 앱이 열린다.
-  const intentLink = `intent://join?code=${code}#Intent;scheme=${APP_SCHEME};package=${APP_SCHEME};end`
+  // 앱이 깔려 있으면 앱이 열려 그룹에 들어가고, 없으면 설치 페이지(browser_fallback_url)로 간다.
+  const intentLink = `intent://join?code=${code}#Intent;scheme=${APP_SCHEME};package=${APP_SCHEME};S.browser_fallback_url=${encodeURIComponent(INSTALL_URL)};end`
   return `<!doctype html>
 <html lang="ko">
 <head>
@@ -28,18 +30,20 @@ export const invitePage = (code: string) => {
   p { font-size: 16px; line-height: 1.5; color: #6b6560; margin: 0 0 20px; }
   a.button { display: block; background: #d9480f; color: #fff; text-decoration: none; font-size: 18px; font-weight: 700; padding: 16px; border-radius: 14px; }
   .code { margin: 24px 0 8px; padding: 14px; border: 1px dashed #c9c2bb; border-radius: 12px; font-size: 28px; font-weight: 800; letter-spacing: 3px; color: inherit; }
+  a.install { display: block; min-height: 44px; line-height: 44px; margin-top: 8px; font-size: 16px; font-weight: 700; color: #b23c0c; }
   small { font-size: 14px; color: #6b6560; }
-  @media (prefers-color-scheme: dark) { body { background: #151312; color: #f3ede8; } p, small { color: #a8a19b; } a.button { background: #ff8a4c; color: #1f1208; } .code { border-color: #4a443f; } }
+  @media (prefers-color-scheme: dark) { body { background: #151312; color: #f3ede8; } p, small { color: #a8a19b; } a.button { background: #ff8a4c; color: #1f1208; } a.install { color: #ff8a4c; } .code { border-color: #4a443f; } }
 </style>
 </head>
 <body>
 <main>
   <div style="font-size:44px" aria-hidden="true">🍽️</div>
   <h1>모두의 먹지도 그룹 초대</h1>
-  <p>아래 버튼을 누르면 앱이 열리고 그룹에 바로 들어갑니다.</p>
-  <a class="button" id="open" href="${appLink}">앱에서 열기</a>
+  <p>아래 버튼을 누르면 앱이 열리고 그룹에 바로 들어갑니다. 앱이 없으면 설치 페이지로 이동합니다.</p>
+  <a class="button" id="open" href="${INSTALL_URL}">앱에서 열기</a>
+  <a class="install" href="${INSTALL_URL}">앱이 없나요? 먼저 설치하기</a>
   <div class="code" aria-label="초대 코드">${pretty}</div>
-  <small>앱이 열리지 않으면 앱의 그룹 탭 → “코드로 참여”에 이 코드를 넣어 주세요.</small>
+  <small>설치한 뒤 이 초대 링크를 다시 누르거나, 앱의 그룹 탭 → “코드로 참여”에 이 코드를 넣어 주세요.</small>
 </main>
 <script>
   if (/Android/i.test(navigator.userAgent)) document.getElementById('open').href = ${JSON.stringify(intentLink)};
