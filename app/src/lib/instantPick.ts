@@ -33,7 +33,8 @@ const DAY = 86400000
 
 /**
  * 지금 먹을 만한 후보를 추천 순서대로 돌려준다(누를 때마다 순서가 조금씩 달라진다).
- * - 가게: 별점, 지금 시간대에 간 비율, 간 횟수, 오랜만인지로 점수를 매긴다. 어제·오늘 간 곳과 별점이 낮은 곳은 뺀다.
+ * - 가게: 별점(없으면 간 횟수로 대신), 지금 시간대에 간 비율, 간 횟수, 오랜만인지로 점수를 매긴다.
+ *   어제·오늘 간 곳과, 별점을 적었는데 낮은 곳은 뺀다. 별점이 없는 곳은 빼지 않는다.
  * - 먹자: 아직 안 먹은 담에먹자, 지금이 철인 시즌먹자.
  */
 export function instantPicks(eats: Eat[], wishes: Wish[], now: Date, rng: () => number = Math.random, limit = 8): InstantPick[] {
@@ -48,7 +49,9 @@ export function instantPicks(eats: Eat[], wishes: Wish[], now: Date, rng: () => 
     if (stat.avgRating !== null && stat.avgRating < PICK_RULES.lowRating) continue
     const mine = byPlace.get(stat.place.id) ?? []
     const share = mine.length ? mine.filter((e) => slotOf(new Date(e.eatenAt)) === slot).length / mine.length : 0
-    const score = (stat.avgRating ?? 3.5) + 2 * share + Math.min(stat.count, 5) * 0.2 + (days >= PICK_RULES.longDays ? 1.5 : days >= PICK_RULES.restDays ? 1 : 0)
+    // 별점은 안 적는 기록이 더 많다. 별점이 없으면 빼지 않고, 여러 번 간 것을 좋아한다는 표시로 본다(2번 3.75 … 4번 이상 4.25).
+    const liked = stat.avgRating ?? Math.min(3.5 + (stat.count - 1) * 0.25, 4.25)
+    const score = liked + 2 * share + Math.min(stat.count, 5) * 0.2 + (days >= PICK_RULES.longDays ? 1.5 : days >= PICK_RULES.restDays ? 1 : 0)
     const reason = share >= PICK_RULES.slotShare && stat.count >= 2 && slot !== 'other' ? `${SLOT_LABEL[slot]}에 자주 간 곳이에요`
       : days >= PICK_RULES.longDays ? '오랜만에 어떠세요?'
       : stat.avgRating !== null && stat.avgRating >= 4 ? '별점을 높게 준 곳이에요'

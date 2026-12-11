@@ -30,6 +30,12 @@ test('바로 추천: 어제·오늘 간 곳과 별점이 낮은 곳은 뺀다', 
   assert.deepEqual(instantPicks(eats, [], now, fixed).map((p) => p.title), ['괜찮은집'])
 })
 
+test('바로 추천: 별점이 없는 곳도 빠지지 않고, 여러 번 간 곳은 별점 4점짜리 한 번 간 곳보다 앞선다', () => {
+  const A = place('a', '별점없는단골'), B = place('b', '별점4한번'), C = place('c', '별점없는한번')
+  const eats = [eat('1', A, 5, 19), eat('2', A, 8, 19), eat('3', A, 11, 19), eat('4', A, 13, 19), eat('5', B, 6, 19, { rating: 4 }), eat('6', C, 7, 19)]
+  assert.deepEqual(instantPicks(eats, [], now, fixed).map((p) => p.title), ['별점없는단골', '별점4한번', '별점없는한번'])
+})
+
 test('바로 추천: 가게 설명에 많이 먹은 메뉴·횟수·마지막 날', () => {
   const A = place('a', '국밥집')
   const out = instantPicks([eat('1', A, 3, 12, { menus: ['돼지국밥'] }), eat('2', A, 8, 12, { menus: ['돼지국밥'] })], [], now, fixed)
