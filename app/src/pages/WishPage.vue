@@ -84,6 +84,9 @@ const form = ref({ title: '', placeName: '', memo: '', months: [] as number[], g
 // 지도 위치(선택): 적은 장소 이름으로 가게를 찾아 고르면 지도에 핀으로 나온다. 고르지 않아도 올릴 수 있다.
 const spotResults = ref<Candidate[]>([])
 const spotState = ref<'idle' | 'loading' | 'empty' | 'error'>('idle')
+const placeEl = ref<HTMLInputElement | null>(null)
+/** 찾은 곳 목록이 뜨면 시트가 길어져 장소 칸이 화면 위로 밀린다. 무엇을 찾았는지 보이게 장소 칸을 맨 위로 올린다. */
+const showPlaceInput = () => nextTick(() => placeEl.value?.scrollIntoView({ block: 'start', behavior: 'smooth' }))
 async function findSpot() {
   const query = form.value.placeName.trim()
   if (!query) return
@@ -93,6 +96,7 @@ async function findSpot() {
     const { candidates } = await api.search(query, lastPosition.value)
     spotResults.value = candidates.filter((c) => c.lat !== null && c.lng !== null).slice(0, 5)
     spotState.value = spotResults.value.length ? 'idle' : 'empty'
+    void showPlaceInput()
   } catch {
     spotState.value = 'error'
   }
@@ -295,7 +299,7 @@ function removeEditing() {
           </div>
 
           <template v-if="more">
-            <input v-model="form.placeName" class="input" maxlength="60" autocomplete="off" placeholder="어디서 (선택)" aria-label="어디서" />
+            <input ref="placeEl" v-model="form.placeName" class="input place-input" maxlength="60" autocomplete="off" placeholder="어디서 (선택)" aria-label="어디서" />
             <!-- 지도 위치(선택): 고르면 지도 탭에 핀으로 나온다. -->
             <p v-if="form.spot" class="spot on"><span class="grow">지도에 표시돼요</span><button type="button" class="plain-button spot-btn" @click="form.spot = null">표시 안 하기</button></p>
             <button v-else-if="form.placeName.trim()" type="button" class="plain-button spot-btn" :disabled="spotState === 'loading'" @click="findSpot">{{ spotState === 'loading' ? '찾는 중…' : '지도에 표시할 곳 찾기 (선택)' }}</button>
@@ -363,7 +367,9 @@ ul { list-style: none; padding: 0; margin: 8px 0 0; display: grid; gap: 8px; }
 .bar ion-button { flex: 1; margin: 0; min-height: 48px; }
 
 ion-modal.auto-height { --height: auto; }
-.sheet { display: grid; gap: 12px; padding-bottom: calc(16px + env(safe-area-inset-bottom)); }
+/* 키보드가 올라와 화면이 좁아져도 시트가 화면을 넘지 않게 하고, 넘치는 만큼은 시트 안에서 스크롤한다. */
+.sheet { display: grid; gap: 12px; padding-bottom: calc(16px + env(safe-area-inset-bottom)); max-height: calc(100dvh - 24px); overflow-y: auto; overscroll-behavior: contain; }
+.place-input { scroll-margin-top: 12px; }
 .sheet form { display: grid; gap: 12px; }
 .sheet h2 { font-size: 21px; font-weight: 700; margin: 6px 0 0; }
 .sheet ion-button { margin: 0; }
@@ -372,7 +378,8 @@ ion-modal.auto-height { --height: auto; }
 .spot { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 15px; font-weight: 600; color: var(--ion-color-primary); }
 .spot .grow { flex: 1; }
 .spot-btn { min-height: 44px; color: var(--ion-color-primary); font-size: 15px; font-weight: 700; justify-self: start; }
-.spots { margin: 0; gap: 0; border: 1px solid var(--app-border); border-radius: 12px; background: var(--app-card); }
+/* 찾은 곳은 세 곳쯤만 보이고 나머지는 목록 안에서 넘겨 본다(목록이 길어 입력 칸과 저장 버튼을 밀어내지 않게). */
+.spots { max-height: 172px; overflow-y: auto; overscroll-behavior: contain; margin: 0; gap: 0; border: 1px solid var(--app-border); border-radius: 12px; background: var(--app-card); }
 .spots li + li { border-top: 1px solid var(--app-border); }
 .spot-row { display: grid; gap: 2px; width: 100%; min-height: 52px; padding: 8px 14px; }
 .spot-row strong { font-size: 16px; }
