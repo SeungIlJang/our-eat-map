@@ -79,8 +79,8 @@ export const api = {
   },
   // 카드 내역 가져오기: 가게 이름과 기준 동네 좌표만 서버로 간다. 내역 파일은 폰 안에서만 읽는다.
   importRegions: (query: string) => request<{ regions: { name: string; lat: number; lng: number }[] }>('GET', `/import/regions?q=${encodeURIComponent(query)}`),
-  importMatch: (queries: string[], near: LatLng) =>
-    request<{ results: { query: string; near: Candidate[]; nation: Candidate[]; nationTotal: number; error: boolean }[] }>('POST', '/import/match', { queries, near }),
+  importMatch: (queries: string[], near: LatLng, start = false) =>
+    request<{ results: { query: string; near: Candidate[]; nation: Candidate[]; nationTotal: number; error: boolean }[] }>('POST', '/import/match', { queries, near, start }),
   // 날씨: 약 10km 칸으로 뭉갠 가게 좌표와 날짜만 간다.
   weather: (cells: { cell: string; dates: string[] }[]) =>
     request<{ today: string; cells: Record<string, Record<string, [number, number, number, number] | null>> }>('POST', '/weather', { cells }),

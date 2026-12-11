@@ -2,6 +2,7 @@
 //
 // 파일은 이 기기 안에서만 읽는다. 서버로 가는 것은 가게 이름(검색어)과 기준 동네 좌표뿐이다.
 import { api } from '@/api'
+import { ApiRequestError } from '@/api/client'
 import { findHeaderRow, type LatLng, type SearchFn, type SearchResult, type Table } from '@/lib/cardImport'
 
 /** 파일을 읽지 못한 까닭. 화면이 안내 문구로 바꾼다. */
@@ -37,17 +38,28 @@ export async function readStatement(file: File): Promise<Table> {
   return table
 }
 
+/** 하루 제한(올린 횟수·찾은 가게 수)에 걸렸다. message 는 서버가 준 안내 문구다. */
+export class ImportLimitError extends Error {}
+
+let uploadStarting = false
+/** 새 파일로 가게 찾기를 시작한다고 알린다. 다음 첫 요청이 "올린 횟수" 한 번으로 세어진다. */
+export const beginUpload = () => { uploadStarting = true }
+
 const CHUNK = 15 // 서버가 한 번에 받는 가게 수(worker/src/lib/cardImport.ts 의 queriesPerRequest)
 
-/** 가게 이름들을 기준 위치에서 찾는다. 한 묶음이 실패해도 나머지는 계속 찾고, 실패한 이름은 "검색 실패"로 남는다. */
+/** 가게 이름들을 기준 위치에서 찾는다. 한 묶음이 실패해도 나머지는 계속 찾고, 실패한 이름은 "검색 실패"로 남는다. 하루 제한에 걸리면 ImportLimitError 를 던진다. */
 export const searchShops: SearchFn = async (queries: string[], center: LatLng) => {
   const found = new Map<string, SearchResult>()
   for (let i = 0; i < queries.length; i += CHUNK) {
     const part = queries.slice(i, i + CHUNK)
     try {
-      const { results } = await api.importMatch(part, center)
+      const start = uploadStarting
+      uploadStarting = false
+      const { results } = await api.importMatch(part, center, start)
       for (const r of results) found.set(r.query, { near: r.near, nation: r.nation, nationTotal: r.nationTotal, error: r.error })
     } catch (error) {
+      // 하루 제한에 걸리면 더 찾지 않고 멈춘다(나머지를 "검색 실패"로 채우지 않는다).
+      if (error instanceof ApiRequestError && error.code === 'IMPORT_LIMIT') throw new ImportLimitError(error.message)
       console.warn('[import] match', error)
     }
   }

@@ -16,7 +16,7 @@ import {
   type FormatColumns, type ImportItem, type StatementRow, type Table,
 } from '@/lib/cardImport'
 import { findVisited, placeFromCandidate, visitedPlaces } from '@/lib/places'
-import { StatementError, readStatement, searchShops } from '@/services/cardImport'
+import { ImportLimitError, StatementError, beginUpload, readStatement, searchShops } from '@/services/cardImport'
 import { currentPosition } from '@/services/location'
 import { notifyInfo } from '@/services/recordSheet'
 import { useAuthStore } from '@/stores/auth'
@@ -154,6 +154,7 @@ const canStart = computed(() => !!home.value && rows.value.length > 0 && !busy.v
 async function start() {
   if (!canStart.value || !home.value) return
   rememberColumns()
+  beginUpload()
   step.value = 'working'
   failure.value = null
   progress.value = { done: 0, total: 0 }
@@ -185,7 +186,7 @@ async function start() {
     step.value = 'review'
   } catch (error) {
     console.warn('[import] plan', error)
-    failure.value = '가게를 찾는 중에 문제가 생겼어요. 인터넷 연결을 확인하고 다시 시도해 주세요.'
+    failure.value = error instanceof ImportLimitError ? error.message : '가게를 찾는 중에 문제가 생겼어요. 인터넷 연결을 확인하고 다시 시도해 주세요.'
     step.value = 'setup'
   }
 }
@@ -274,6 +275,7 @@ watch(() => props.group, (group) => {
             <li><strong>넣지 않는 것</strong>배달 앱 결제, 취소·입금, 주차·쇼핑처럼 식당이 아닌 결제, 가게를 찾지 못한 내역.</li>
             <li><strong>메뉴와 별점은 비어 있어요</strong>날짜와 가게만 들어가요. 나중에 기록 탭에서 채울 수 있어요. 시각이 없는 파일은 낮 12시로 넣어요.</li>
             <li><strong>같은 파일을 다시 올려도 돼요</strong>이미 넣은 내역은 두 번 들어가지 않아요.</li>
+            <li><strong>하루에 5번까지 올릴 수 있어요</strong>가게 찾기는 하루에 1,500곳까지예요. 넘으면 다음 날 다시 올려 주세요.</li>
           </ul>
         </template>
 

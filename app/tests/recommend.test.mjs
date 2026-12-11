@@ -182,20 +182,30 @@ test('메뉴 묶기: 다른 메뉴 이름으로 끝나면 그 메뉴로 센다',
 import { recommendByGroup } from '../src/lib/recommend.ts'
 import { DEFAULT_TIP_PREF, cleanTipPref, tipActive, tipPrefLabel } from '../src/lib/tipPrefs.ts'
 
-test('추천 설정: 끄기 · 요일 · 시간', () => {
-  const thuLunch = new Date(2026, 11, 10, 12, 30), thuNight = new Date(2026, 11, 10, 19, 0), satLunch = new Date(2026, 11, 12, 12, 30)
+test('추천 설정: 끄기, 평일과 주말을 따로', () => {
+  const thuLunch = new Date(2026, 11, 10, 12, 30), thuNight = new Date(2026, 11, 10, 19, 0), satLunch = new Date(2026, 11, 12, 12, 30), satLate = new Date(2026, 11, 12, 23, 0)
+  const day = (on, times = []) => ({ on, times })
   assert.equal(tipActive(DEFAULT_TIP_PREF, thuNight), true)
-  assert.equal(tipActive({ on: false, days: 'all', times: [] }, thuLunch), false)
-  const work = { on: true, days: 'weekday', times: ['lunch'] } // 직장: 평일 점심에만
+  assert.equal(tipActive({ ...DEFAULT_TIP_PREF, on: false }, thuLunch), false)
+  const work = { on: true, weekday: day(true, ['lunch']), weekend: day(false) } // 직장: 평일 점심에만
   assert.equal(tipActive(work, thuLunch), true)
   assert.equal(tipActive(work, thuNight), false)
   assert.equal(tipActive(work, satLunch), false)
   assert.equal(tipActive(work, new Date(2026, 11, 10, 14, 0)), false) // 14시부터는 점심이 아니다
-  assert.equal(tipActive({ on: true, days: 'weekend', times: ['lunch', 'dinner'] }, new Date(2026, 11, 12, 18, 0)), true)
-  assert.equal(tipPrefLabel(work), '평일 · 점심')
-  assert.equal(tipPrefLabel(DEFAULT_TIP_PREF), '매일 · 하루 종일')
-  assert.equal(tipPrefLabel({ on: false, days: 'all', times: [] }), '끔')
-  assert.deepEqual(cleanTipPref({ days: '이상한값', times: ['lunch', 'x'] }), { on: true, days: 'all', times: ['lunch'] })
+  const couple = { on: true, weekday: day(true, ['dinner']), weekend: day(true) } // 우리끼리: 평일 저녁, 주말 하루 종일
+  assert.equal(tipActive(couple, thuLunch), false)
+  assert.equal(tipActive(couple, thuNight), true)
+  assert.equal(tipActive(couple, satLunch), true)
+  assert.equal(tipActive(couple, satLate), true)
+  assert.equal(tipPrefLabel(couple), '평일 저녁 · 주말 하루 종일')
+  assert.equal(tipPrefLabel(work), '평일 점심')
+  assert.equal(tipPrefLabel(DEFAULT_TIP_PREF), '매일 하루 종일')
+  assert.equal(tipPrefLabel({ on: true, weekday: day(false), weekend: day(true, ['lunch', 'dinner']) }), '주말 점심·저녁')
+  assert.equal(tipPrefLabel({ on: true, weekday: day(false), weekend: day(false) }), '끔')
+  assert.equal(tipPrefLabel({ ...couple, on: false }), '끔')
+  // 예전에 저장한 꼴(요일 하나 + 시간)도 읽는다.
+  assert.deepEqual(cleanTipPref({ on: true, days: 'weekday', times: ['lunch', 'x'] }), work)
+  assert.deepEqual(cleanTipPref({ weekday: { times: ['이상한값'] } }), DEFAULT_TIP_PREF)
 })
 
 test('그룹별 추천: 그룹마다 따로 세고, 받지 않는 그룹은 빼고, 그룹을 돌아가며 고른다', () => {

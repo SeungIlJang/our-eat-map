@@ -7,7 +7,9 @@
 // 금액·카드번호·날짜는 서버로 오지 않는다.
 import type { App } from '../types.ts'
 import { ApiError, invalid, ok, readBody } from '../lib/http.ts'
-import { IMPORT_LIMITS, cleanQueries } from '../lib/cardImport.ts'
+import { IMPORT_LIMITS, cleanQueries, overDailyLimit } from '../lib/cardImport.ts'
+import { todayKst } from '../lib/weather.ts'
+import type { Row } from '../types.ts'
 import { kakaoAddress, kakaoKeyword, kakaoKeywordCount, validCoord } from '../lib/places.ts'
 
 export function registerCardImportRoutes(app: App) {
@@ -42,6 +44,19 @@ export function registerCardImportRoutes(app: App) {
     if (!near || !validCoord(near.lat, near.lng)) throw invalid('기준 동네가 올바르지 않습니다.')
     const key = c.env.KAKAO_REST_API_KEY
     if (!key) throw new ApiError(503, 'SEARCH_UNAVAILABLE', '가게 검색에 연결하지 못했습니다.')
+    // 하루 사용량: 올린 횟수(start 가 붙은 요청)와 찾은 가게 이름 수를 사용자별로 센다. 넘으면 찾지 않는다.
+    const userId = c.get('userId')
+    const day = todayKst(Date.now())
+    const used = await c.env.DB.prepare('SELECT uploads, queries FROM import_usage WHERE user_id = ? AND day = ?').bind(userId, day).first<Row>()
+    const start = body.start === true
+    const over = overDailyLimit({ uploads: Number(used?.uploads ?? 0), queries: Number(used?.queries ?? 0) }, start, queries.length)
+    if (over) throw new ApiError(429, 'IMPORT_LIMIT', over)
+    await c.env.DB.batch([
+      c.env.DB.prepare('DELETE FROM import_usage WHERE user_id = ? AND day < ?').bind(userId, day),
+      c.env.DB.prepare(`INSERT INTO import_usage(user_id, day, uploads, queries) VALUES(?,?,?,?)
+        ON CONFLICT(user_id, day) DO UPDATE SET uploads = uploads + excluded.uploads, queries = queries + excluded.queries`).bind(userId, day, start ? 1 : 0, queries.length),
+    ])
+
     const origin = { lat: Number(near.lat), lng: Number(near.lng), radius: IMPORT_LIMITS.nearRadius }
     const results = await Promise.all(queries.map(async (query) => {
       try {
