@@ -30,13 +30,13 @@ export interface Suggestion {
 export const RECOMMEND_LIMITS = {
   weekdayWeeks: 12,
   /** 같은 요일에 이만큼은 먹어야 습관으로 본다. */
-  weekdayMin: 3,
+  weekdayMin: 2,
   /** 같은 날씨에 이만큼은 먹어야 하고, 평소보다 이 배수만큼은 더 자주 먹어야 "그 날씨의 음식"으로 본다. */
   weatherMin: 3,
   weatherLift: 1.3,
   oftenDays: 30,
   /** 최근 30일에 이만큼은 먹어야 "자주"로 본다. */
-  oftenMin: 5,
+  oftenMin: 4,
   /** 대신 권할 메뉴는 이 기간 동안 안 먹은 것이어야 한다. */
   restDays: 14,
 }

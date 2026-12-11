@@ -1,13 +1,14 @@
 <script setup lang="ts">
 // 바로 추천: 홈의 "지금 뭐 먹지?" 버튼. 누르는 즉시 지금 먹을 만한 것을 하나 골라 보여 주고,
-// "다른 추천"으로 넘겨 볼 수 있다. 지금 보기 범위(전체 또는 그룹 하나)의 기록과 먹자 목록에서 고른다.
+// "다른 추천"으로 넘겨 볼 수 있다. "여기로 정했어요"를 누르면 홈 맨 위에 남는다(기록은 먹은 뒤에). 지금 보기 범위(전체 또는 그룹 하나)의 기록과 먹자 목록에서 고른다.
 import { computed, ref } from 'vue'
 import { IonButton, IonIcon, IonModal } from '@ionic/vue'
 import { refreshOutline, sparklesOutline } from 'ionicons/icons'
 import { instantPicks, type InstantPick } from '@/lib/instantPick'
-import { recordAgain, showOnMap } from '@/services/recordSheet'
+import { showOnMap } from '@/services/recordSheet'
+import { decideToday } from '@/services/todayPick'
 import { useScope } from '@/services/scope'
-import { markEaten, useScopedWishes } from '@/services/wishActions'
+import { useScopedWishes } from '@/services/wishActions'
 import { useGroupsStore } from '@/stores/groups'
 
 const { group, scopedEats } = useScope()
@@ -34,13 +35,15 @@ function next() {
   picks.value = again.length > 1 && again[0].key === seen ? [...again.slice(1), again[0]] : again
   index.value = 0
 }
-/** 먹었어요: 가게면 지금 시각으로 기록, 먹자 목록이면 먹은 것으로 표시(알림에서 이어서 기록·취소). */
-function ate() {
+/**
+ * 여기로 정했어요: 추천은 먹기 전에 보는 것이라 여기서 기록하지 않는다.
+ * 홈 맨 위에 "오늘 먹기로 한 곳"으로 올려 두고, 먹은 뒤 거기서 "먹었어요"를 누른다.
+ */
+function decide() {
   const p = pick.value
   if (!p) return
   open.value = false
-  if (p.wish) markEaten(p.wish)
-  else if (p.place) recordAgain(p.place, p.menu ? [p.menu] : [], p.groupId)
+  decideToday({ title: p.title, groupId: p.groupId, place: p.place ?? null, menu: p.place ? p.menu ?? null : p.title, wishId: p.wish?.id ?? null })
 }
 function toMap() {
   const p = pick.value
@@ -67,12 +70,12 @@ function toMap() {
           <span class="reason">{{ pick.reason }}</span>
           <span v-if="pick.sub" class="muted">{{ pick.sub }}</span>
         </div>
-        <ion-button expand="block" size="large" @click="ate">먹었어요</ion-button>
+        <ion-button expand="block" size="large" @click="decide">{{ pick.place ? '여기로 정했어요' : '이걸로 정했어요' }}</ion-button>
         <div class="row">
           <ion-button v-if="picks.length > 1" fill="outline" @click="next"><ion-icon slot="start" :icon="refreshOutline" />다른 추천</ion-button>
           <ion-button v-if="pick.place && pick.place.lat !== null" fill="outline" @click="toMap">지도에서 보기</ion-button>
         </div>
-        <p class="muted small">{{ index + 1 }} / {{ picks.length }} · 기록과 먹자 목록에서 골랐어요</p>
+        <p class="muted small">{{ index + 1 }} / {{ picks.length }} · 정해 두면 홈 맨 위에 남아요. 먹고 나서 “먹었어요”를 누르면 기록돼요.</p>
       </template>
       <template v-else>
         <p class="muted">아직 골라 드릴 만한 곳이 없어요. 어제·오늘 간 곳은 빼고 골라요. 기록이 쌓이거나 담에먹자에 올려 두면 여기서 골라 드릴게요.</p>
