@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import CoachTip from '@/components/CoachTip.vue'
 import { computed, ref, watch } from 'vue'
 import { IonButton, IonContent, IonHeader, IonIcon, IonPage, IonSkeletonText, IonTitle, IonToolbar, onIonViewDidLeave } from '@ionic/vue'
 import { closeOutline, cloudOfflineOutline, star, trashOutline } from 'ionicons/icons'
@@ -54,6 +55,7 @@ const days = computed(() => {
     <ion-content>
       <div class="page">
         <ScopeChips />
+        <CoachTip v-if="scopedEats.length" id="timeline-edit"><strong>기록을 누르면</strong> 메뉴·별점·메모를 고칠 수 있어요.</CoachTip>
         <div v-if="timelinePlace" class="only card">
           <strong class="only-name">{{ timelinePlace.name }}</strong>
           <span class="only-count">{{ ofPlace.length }}건</span>

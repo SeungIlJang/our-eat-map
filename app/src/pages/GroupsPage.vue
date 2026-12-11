@@ -15,6 +15,14 @@ import { useWishesStore } from '@/stores/wishes'
 import { useFiltersStore } from '@/stores/filters'
 import { useGroupsStore } from '@/stores/groups'
 import CardImportSheet from '@/components/CardImportSheet.vue'
+import TipPrefsSheet from '@/components/TipPrefsSheet.vue'
+import { tipPrefLabel } from '@/lib/tipPrefs'
+import { tipPrefOf } from '@/services/tipPrefs'
+import { bulbOutline } from 'ionicons/icons'
+import CoachTip from '@/components/CoachTip.vue'
+
+// 처음 만들어 주는 그룹 세 개의 쓰임새. 이름을 바꾸지 않은 동안만 보여 준다.
+const STARTER_HINT: Record<string, string> = { 우리끼리: '커플이 함께 쓰는 그룹 · 초대하면 같이 기록해요', 끼리끼리: '모임·직장 사람들과 쓰는 그룹 · 초대하면 같이 기록해요', 안끼리: '나 혼자 쓰는 그룹' }
 import type { Group } from '@/types'
 
 const router = useRouter()
@@ -25,6 +33,7 @@ const groups = useGroupsStore()
 
 /** 카드 기록을 올릴 그룹. null 이면 닫혀 있다. */
 const importGroup = ref<Group | null>(null)
+const tipGroup = ref<Group | null>(null)
 
 /** 그룹별 기록 수·간 곳 수. */
 const summary = computed(() => {
@@ -203,6 +212,7 @@ async function refresh(event: CustomEvent) {
           </template>
         </template>
 
+        <CoachTip id="groups-invite"><strong>초대하기</strong>로 링크를 보내면 그 그룹에 같이 기록하고 같이 볼 수 있어요.</CoachTip>
         <p v-if="groups.multiple" class="muted tip">왼쪽 손잡이(≡)를 누른 채 위아래로 끌면 순서가 바뀝니다.</p>
         <!-- 이 순서가 홈·지도·기록의 그룹 칩과 기록할 때의 그룹 선택에도 쓰인다. -->
         <ion-reorder-group :disabled="!groups.multiple" @ion-item-reorder="reorder">
@@ -211,7 +221,7 @@ async function refresh(event: CustomEvent) {
               <ion-reorder v-if="groups.multiple" class="handle" :aria-label="`${g.name} 순서 옮기기`"><ion-icon :icon="reorderThreeOutline" /></ion-reorder>
               <div class="grow">
                 <h2>{{ g.name }}</h2>
-                <p class="muted">{{ g.members.length > 1 ? `${g.members.length}명 · ${memberNames(g)}` : '나 혼자 쓰는 그룹' }}</p>
+                <p class="muted">{{ g.members.length > 1 ? `${g.members.length}명 · ${memberNames(g)}` : STARTER_HINT[g.name] ?? '나 혼자 쓰는 그룹' }}</p>
                 <p class="muted">{{ summaryText(g) }}</p>
               </div>
               <button class="plain-button icon-button" :aria-label="`${g.name} 더 보기`" @click="more(g)"><ion-icon :icon="ellipsisHorizontal" /></button>
@@ -222,6 +232,8 @@ async function refresh(event: CustomEvent) {
             </div>
             <!-- 카드사 이용내역 파일에서 식당을 찾아 이 그룹의 기록으로 넣는다. -->
             <ion-button class="upload" expand="block" fill="clear" @click="importGroup = g"><img slot="start" class="sheet-icon" :src="sheetFile" alt="" />카드기록업로드</ion-button>
+            <!-- 이 그룹의 추천을 받을지, 언제 받을지(예: 직장 그룹은 평일 점심에만). -->
+            <ion-button class="upload tip-pref" expand="block" fill="clear" @click="tipGroup = g"><ion-icon slot="start" :icon="bulbOutline" />추천 설정 · {{ tipPrefLabel(tipPrefOf(g.id)) }}</ion-button>
           </div>
         </ion-reorder-group>
       </div>
@@ -271,6 +283,7 @@ async function refresh(event: CustomEvent) {
         </form>
       </div>
     </ion-modal>
+    <TipPrefsSheet :group="tipGroup" @close="tipGroup = null" />
     <CardImportSheet :group="importGroup" @close="importGroup = null" />
   </ion-page>
 </template>

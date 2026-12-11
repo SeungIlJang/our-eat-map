@@ -3,7 +3,8 @@
 import type { App, Row } from '../types.ts'
 import { ApiError, invalid, notFoundError, ok, readBody } from '../lib/http.ts'
 
-export const DEFAULT_GROUP_NAME = '내 먹지도'
+/** 처음 가입하면 만들어 주는 그룹: 우리끼리(커플) · 끼리끼리(모임·직장) · 안끼리(혼자). 이 순서로 보인다. */
+export const STARTER_GROUPS = ['우리끼리', '끼리끼리', '안끼리']
 const MAX_GROUPS = 20
 const MAX_MEMBERS = 50
 // 헷갈리는 글자(0/O, 1/I/L)를 뺀 초대 코드 글자.
@@ -25,20 +26,22 @@ export const parseGroupName = (value: unknown) => {
   return name
 }
 
-const createGroup = async (db: D1Database, userId: number, name: string) => {
+const createGroup = async (db: D1Database, userId: number, name: string, sortOrder: number | null = null) => {
   const id = crypto.randomUUID()
   await db.batch([
     db.prepare('INSERT INTO groups(id,name,invite_code,created_by) VALUES(?,?,?,?)').bind(id, name, makeInviteCode(), userId),
-    db.prepare('INSERT INTO group_members(group_id,user_id) VALUES(?,?)').bind(id, userId),
+    db.prepare('INSERT INTO group_members(group_id,user_id,sort_order) VALUES(?,?,?)').bind(id, userId, sortOrder),
   ])
   return id
 }
 
-/** 내가 속한 그룹 id. 하나도 없으면(새로 가입했거나 모두 나간 경우) 혼자 쓰는 그룹을 만들어 준다. */
+/** 내가 속한 그룹 id. 하나도 없으면(새로 가입했거나 모두 나간 경우) 처음 그룹 세 개를 만들어 준다. 이미 그룹이 있는 사용자는 그대로다. */
 export const myGroupIds = async (db: D1Database, userId: number): Promise<string[]> => {
   const rows = await db.prepare('SELECT group_id FROM group_members WHERE user_id = ? ORDER BY sort_order IS NULL, sort_order, joined_at, group_id').bind(userId).all<Row>()
   if (rows.results.length) return rows.results.map((r) => r.group_id)
-  return [await createGroup(db, userId, DEFAULT_GROUP_NAME)]
+  const made: string[] = []
+  for (const [i, name] of STARTER_GROUPS.entries()) made.push(await createGroup(db, userId, name, i))
+  return made
 }
 
 const listGroups = async (db: D1Database, userId: number) => {

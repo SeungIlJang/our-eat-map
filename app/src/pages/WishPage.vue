@@ -9,6 +9,7 @@ import { add, checkmark, chevronDown, chevronUp, notificationsOffOutline, notifi
 import { notifyError, notifyInfo } from '@/services/recordSheet'
 import { seasonNotifyChoice, turnOnSeasonNotify } from '@/services/seasonNotify'
 import ScopeChips from '@/components/ScopeChips.vue'
+import CoachTip from '@/components/CoachTip.vue'
 import { relativeDay } from '@/lib/datetime'
 import { laterList, seasonLabel, seasonList } from '@/lib/wishes'
 import { markEaten, removeWish, unmarkEaten, useScopedWishes } from '@/services/wishActions'
@@ -16,7 +17,9 @@ import { useAuthStore } from '@/stores/auth'
 import { useFiltersStore } from '@/stores/filters'
 import { useGroupsStore } from '@/stores/groups'
 import { useWishesStore } from '@/stores/wishes'
-import type { Wish, WishKind } from '@/types'
+import type { Candidate, LatLng, Wish, WishKind } from '@/types'
+import { api } from '@/api'
+import { lastPosition } from '@/services/location'
 
 const store = useWishesStore()
 const groups = useGroupsStore()
@@ -76,19 +79,44 @@ const SEASONS: { label: string; months: number[] }[] = [
   { label: '봄', months: [3, 4, 5] }, { label: '여름', months: [6, 7, 8] }, { label: '가을', months: [9, 10, 11] }, { label: '겨울', months: [12, 1, 2] },
 ]
 const sheet = ref<{ open: boolean; kind: WishKind; editing: Wish | null }>({ open: false, kind: 'later', editing: null })
-const form = ref({ title: '', placeName: '', memo: '', months: [] as number[], groupId: '' })
+const form = ref({ title: '', placeName: '', memo: '', months: [] as number[], groupId: '', spot: null as LatLng | null })
+
+// 지도 위치(선택): 적은 장소 이름으로 가게를 찾아 고르면 지도에 핀으로 나온다. 고르지 않아도 올릴 수 있다.
+const spotResults = ref<Candidate[]>([])
+const spotState = ref<'idle' | 'loading' | 'empty' | 'error'>('idle')
+async function findSpot() {
+  const query = form.value.placeName.trim()
+  if (!query) return
+  spotState.value = 'loading'
+  spotResults.value = []
+  try {
+    const { candidates } = await api.search(query, lastPosition.value)
+    spotResults.value = candidates.filter((c) => c.lat !== null && c.lng !== null).slice(0, 5)
+    spotState.value = spotResults.value.length ? 'idle' : 'empty'
+  } catch {
+    spotState.value = 'error'
+  }
+}
+function pickSpot(c: Candidate) {
+  form.value.placeName = c.displayName ?? c.name
+  form.value.spot = { lat: c.lat!, lng: c.lng! }
+  spotResults.value = []
+}
+const resetSpot = () => { spotResults.value = []; spotState.value = 'idle' }
 const more = ref(false) // 장소·메모 칸을 펼쳤는지
 const titleEl = ref<HTMLInputElement | null>(null)
 
 const defaultGroup = () => (filters.scope !== 'all' && groups.byId.has(filters.scope) ? filters.scope : groups.defaultGroupId)
 
 function openNew(kind: WishKind) {
-  form.value = { title: '', placeName: '', memo: '', months: kind === 'season' ? [new Date().getMonth() + 1] : [], groupId: defaultGroup() }
+  form.value = { title: '', placeName: '', memo: '', months: kind === 'season' ? [new Date().getMonth() + 1] : [], groupId: defaultGroup(), spot: null }
   more.value = false
+  resetSpot()
   sheet.value = { open: true, kind, editing: null }
 }
 function openEdit(wish: Wish) {
-  form.value = { title: wish.title, placeName: wish.placeName ?? '', memo: wish.memo ?? '', months: [...wish.months], groupId: wish.groupId }
+  form.value = { title: wish.title, placeName: wish.placeName ?? '', memo: wish.memo ?? '', months: [...wish.months], groupId: wish.groupId, spot: typeof wish.lat === 'number' && typeof wish.lng === 'number' ? { lat: wish.lat, lng: wish.lng } : null }
+  resetSpot()
   more.value = !!(wish.placeName || wish.memo)
   sheet.value = { open: true, kind: wish.kind, editing: wish }
 }
@@ -110,6 +138,9 @@ function submit() {
     groupId: f.groupId || defaultGroup(),
     title: f.title.trim(),
     placeName: f.placeName.trim() || null,
+    // 장소 이름을 지우면 지도 위치도 함께 지운다.
+    lat: f.placeName.trim() ? f.spot?.lat ?? null : null,
+    lng: f.placeName.trim() ? f.spot?.lng ?? null : null,
     memo: f.memo.trim() || null,
     months: kind === 'season' ? [...f.months].sort((a, b) => a - b) : [],
   }
@@ -148,6 +179,7 @@ function removeEditing() {
           </button>
         </div>
         <ScopeChips />
+        <CoachTip id="wish-spot">장소를 적고 <strong>“지도에 표시할 곳 찾기”</strong>를 누르면 지도에 다른 색 핀으로 나와요. 안 해도 올릴 수 있어요.</CoachTip>
 
         <div v-if="store.syncError" class="banner" role="alert">
           <span class="grow">{{ store.syncError }}<template v-if="store.outbox.length"> 올린 것 {{ store.outbox.length }}건은 기기에 저장돼 있고, 연결되면 올라갑니다.</template></span>
@@ -264,6 +296,16 @@ function removeEditing() {
 
           <template v-if="more">
             <input v-model="form.placeName" class="input" maxlength="60" autocomplete="off" placeholder="어디서 (선택)" aria-label="어디서" />
+            <!-- 지도 위치(선택): 고르면 지도 탭에 핀으로 나온다. -->
+            <p v-if="form.spot" class="spot on"><span class="grow">지도에 표시돼요</span><button type="button" class="plain-button spot-btn" @click="form.spot = null">표시 안 하기</button></p>
+            <button v-else-if="form.placeName.trim()" type="button" class="plain-button spot-btn" :disabled="spotState === 'loading'" @click="findSpot">{{ spotState === 'loading' ? '찾는 중…' : '지도에 표시할 곳 찾기 (선택)' }}</button>
+            <p v-if="spotState === 'empty'" class="muted">찾은 곳이 없어요. 가게 이름을 조금 바꿔 보세요. 표시하지 않아도 올릴 수 있어요.</p>
+            <p v-if="spotState === 'error'" class="muted">장소 검색에 연결하지 못했어요.</p>
+            <ul v-if="spotResults.length" class="spots">
+              <li v-for="c in spotResults" :key="c.kakaoPlaceId ?? c.publicId ?? c.name + c.address">
+                <button type="button" class="plain-button spot-row" @click="pickSpot(c)"><strong>{{ c.displayName ?? c.name }}</strong><span v-if="c.address" class="muted">{{ c.address }}</span></button>
+              </li>
+            </ul>
             <input v-model="form.memo" class="input" maxlength="200" autocomplete="off" placeholder="메모 (선택)" aria-label="메모" />
           </template>
           <button v-else type="button" class="plain-button more" @click="more = true">+ 장소·메모 적기</button>
@@ -327,6 +369,14 @@ ion-modal.auto-height { --height: auto; }
 .sheet ion-button { margin: 0; }
 .input { min-height: 52px; width: 100%; border: 1px solid var(--app-border); border-radius: 12px; padding: 0 14px; background: var(--app-card); color: inherit; font: inherit; font-size: 18px; }
 .input:focus { outline: 2px solid var(--ion-color-primary); outline-offset: -1px; }
+.spot { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 15px; font-weight: 600; color: var(--ion-color-primary); }
+.spot .grow { flex: 1; }
+.spot-btn { min-height: 44px; color: var(--ion-color-primary); font-size: 15px; font-weight: 700; justify-self: start; }
+.spots { margin: 0; gap: 0; border: 1px solid var(--app-border); border-radius: 12px; background: var(--app-card); }
+.spots li + li { border-top: 1px solid var(--app-border); }
+.spot-row { display: grid; gap: 2px; width: 100%; min-height: 52px; padding: 8px 14px; }
+.spot-row strong { font-size: 16px; }
+.spot-row .muted { font-size: 13px; }
 .field { display: grid; gap: 8px; }
 .label { font-size: 14px; font-weight: 700; color: var(--app-muted); }
 .months { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; }

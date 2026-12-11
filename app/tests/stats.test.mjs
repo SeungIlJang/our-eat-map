@@ -150,3 +150,24 @@ test('기록이 있는 달: 최신순, 올해가 아니면 연도를 붙인다',
     { key: '2025-11', label: '2025년 11월', count: 1 },
   ])
 })
+
+// ── 그룹별 핀 색 ──
+import { GROUP_COLORS, groupColors, placeGroups } from '../src/lib/groupColors.ts'
+
+test('그룹 색: 목록 순서대로 돌아가며, 모르는 그룹은 첫 색', () => {
+  const color = groupColors(['g1', 'g2', 'g3'])
+  assert.equal(color('g1'), GROUP_COLORS[0])
+  assert.equal(color('g3'), GROUP_COLORS[2])
+  assert.equal(color('없는그룹'), GROUP_COLORS[0])
+  const many = Array.from({ length: GROUP_COLORS.length + 1 }, (_, i) => `g${i}`)
+  assert.equal(groupColors(many)(`g${GROUP_COLORS.length}`), GROUP_COLORS[0])
+  assert.equal(new Set(GROUP_COLORS).size, GROUP_COLORS.length)
+})
+
+test('장소의 색: 그 장소를 가장 최근에 기록한 그룹', () => {
+  const eats = [
+    { ...eat('a', '2026-12-01'), groupId: 'g1' }, { ...eat('a', '2026-12-05'), groupId: 'g2' }, { ...eat('a', '2026-12-03'), groupId: 'g1' },
+    { ...eat('b', '2026-12-02'), groupId: 'g1' },
+  ]
+  assert.deepEqual([...placeGroups(eats)], [['a', 'g2'], ['b', 'g1']])
+})

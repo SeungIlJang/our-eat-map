@@ -3,6 +3,7 @@ import { computed } from 'vue'
 import { useFiltersStore } from '@/stores/filters'
 import { useGroupsStore } from '@/stores/groups'
 import { useWishesStore } from '@/stores/wishes'
+import { useAuthStore } from '@/stores/auth'
 import { notifyAction, openRecord } from '@/services/recordSheet'
 import type { Wish } from '@/types'
 
@@ -22,6 +23,23 @@ export function markEaten(wish: Wish) {
     { text: '기록하기', handler: () => { openRecord() } },
     { text: '실행 취소', handler: () => store.save(wish) },
   ])
+}
+
+/** 담에먹자에 올린다(추천에서 "다음에 먹을래요"). 보고 있는 그룹, 전체 보기면 기본 그룹에 올린다. 이미 올라 있으면 다시 올리지 않는다. */
+export function addLater(title: string, placeName: string | null, inGroup?: string): boolean {
+  const store = useWishesStore()
+  const filters = useFiltersStore()
+  const groups = useGroupsStore()
+  const groupId = inGroup && groups.byId.has(inGroup) ? inGroup : filters.scope !== 'all' && groups.byId.has(filters.scope) ? filters.scope : groups.defaultGroupId
+  if (store.wishes.some((w) => w.kind === 'later' && !w.doneAt && w.groupId === groupId && w.title === title)) {
+    void notifyAction(`${title}, 이미 담에먹자에 있어요`, [])
+    return false
+  }
+  const user = useAuthStore().user
+  const wish: Wish = { id: crypto.randomUUID(), groupId, userId: user?.id ?? null, userName: user?.name ?? null, kind: 'later', title, placeName, memo: null, months: [], doneAt: null, createdAt: new Date().toISOString() }
+  store.save(wish)
+  void notifyAction(`${title}, 담에먹자에 올렸어요`, [{ text: '실행 취소', handler: () => store.remove(wish.id) }])
+  return true
 }
 
 /** 먹음 표시를 지운다(잘못 눌렀을 때, 또는 다시 먹고 싶을 때). */

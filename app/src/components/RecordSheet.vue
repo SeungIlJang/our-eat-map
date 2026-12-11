@@ -18,6 +18,7 @@ import { useAuthStore } from '@/stores/auth'
 import { useEatsStore } from '@/stores/eats'
 import { useFiltersStore } from '@/stores/filters'
 import { useGroupsStore } from '@/stores/groups'
+import CoachTip from '@/components/CoachTip.vue'
 import { PLACE_TYPES, PLACE_TYPE_LABEL, type Candidate, type Eat, type Place, type PlaceType } from '@/types'
 
 const auth = useAuthStore()
@@ -499,6 +500,7 @@ const rowMeta = (row: Row) => [PLACE_TYPE_LABEL[row.type], formatDistance(row.di
           <div class="field">
             <span class="label">메뉴 <span class="muted">선택</span></span>
             <!-- 탭: 고르기 · 길게 누르기: 이름 고치기 -->
+            <CoachTip v-if="menuChips.length" id="record-menu">메뉴를 누르면 고르고, <strong>꾹 누르면 이름을 고칠 수 있어요.</strong></CoachTip>
             <div v-if="menuChips.length" class="chips wrap">
               <button v-for="menu in menuChips" :key="menu" class="chip menu-chip" :class="{ on: menus.includes(menu) }" :aria-pressed="menus.includes(menu)" @click="tapMenu(menu)" @pointerdown="pressStart(menu)" @pointerup="pressEnd" @pointerleave="pressEnd" @pointercancel="pressEnd" @contextmenu.prevent>{{ menu }}<span v-if="menuCountOf.get(menu)" class="menu-count">{{ menuCountOf.get(menu) }}번</span></button>
             </div>
@@ -541,6 +543,7 @@ const rowMeta = (row: Row) => [PLACE_TYPE_LABEL[row.type], formatDistance(row.di
       </ion-content>
       <!-- 저장 버튼은 엄지가 닿는 맨 아래에 고정한다. -->
       <ion-footer class="save-bar">
+        <CoachTip v-if="!editing" id="record-save">메뉴·별점·메모는 비워도 돼요. <strong>저장만 누르면 기록 끝!</strong> 나중에 기록 탭에서 채울 수 있어요.</CoachTip>
         <ion-button expand="block" size="large" :disabled="!canSave" @click="save">
           {{ editing ? '고친 내용 저장' : '저장' }}
         </ion-button>

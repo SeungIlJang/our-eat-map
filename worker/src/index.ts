@@ -13,6 +13,7 @@ import { registerWishRoutes } from './routes/wishes.ts'
 import { registerLegalRoutes } from './routes/legal.ts'
 import { registerMenuRoutes } from './routes/menus.ts'
 import { registerCardImportRoutes } from './routes/cardImport.ts'
+import { registerWeatherRoutes } from './routes/weather.ts'
 
 const app = new Hono<AppEnv>()
 
@@ -60,6 +61,7 @@ registerGroupRoutes(app)
 registerInviteRoutes(app)
 registerWishRoutes(app)
 registerCardImportRoutes(app)
+registerWeatherRoutes(app)
 
 app.onError((error, c) => {
   if (error instanceof ApiError) return c.json(fail(error.message, error.code), error.status)

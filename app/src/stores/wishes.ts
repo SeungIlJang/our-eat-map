@@ -9,7 +9,7 @@ import { deviceStore } from '@/services/deviceStore'
 
 type Op = { seq: number; id: string } & ({ kind: 'put'; payload: WishPayload } | { kind: 'delete' })
 
-const payloadOf = (w: Wish): WishPayload => ({ groupId: w.groupId, kind: w.kind, title: w.title, placeName: w.placeName, memo: w.memo, months: w.months, doneAt: w.doneAt })
+const payloadOf = (w: Wish): WishPayload => ({ groupId: w.groupId, kind: w.kind, title: w.title, placeName: w.placeName, lat: w.lat ?? null, lng: w.lng ?? null, memo: w.memo, months: w.months, doneAt: w.doneAt })
 
 export const useWishesStore = defineStore('wishes', () => {
   const wishes = ref<Wish[]>([])

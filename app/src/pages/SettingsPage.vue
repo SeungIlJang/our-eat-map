@@ -5,7 +5,8 @@ import { IonBackButton, IonButton, IonButtons, IonContent, IonHeader, IonPage, I
 import { api } from '@/api'
 import { relativeDay, timeOfDay } from '@/lib/datetime'
 import { locationChoice, setLocationChoice } from '@/services/location'
-import { locationIntro, notifyError } from '@/services/recordSheet'
+import { locationIntro, notifyError, notifyInfo } from '@/services/recordSheet'
+import { resetCoach } from '@/services/coach'
 import { forgetLastProvider } from '@/services/socialAuth'
 import { APP_VERSION, BUILD_ID, pendingUpdate } from '@/services/liveUpdate'
 import { versionLabel } from '@/lib/liveUpdate'
@@ -90,6 +91,14 @@ async function deleteAccount() {
           </div>
           <ion-button v-if="seasonNotifyChoice === 'on'" fill="outline" color="medium" @click="turnOffSeasonNotify()">끄기</ion-button>
           <ion-button v-else fill="outline" @click="enableNotify">켜기</ion-button>
+        </div>
+
+        <div class="card row">
+          <div class="grow">
+            <div class="label">기능 안내</div>
+            <div class="muted">화면마다 한 번씩 나오는 안내 말풍선을 처음부터 다시 봐요.</div>
+          </div>
+          <ion-button fill="outline" @click="resetCoach(); notifyInfo('안내를 다시 보여 드릴게요')">다시 보기</ion-button>
         </div>
 
         <div class="card row">

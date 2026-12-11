@@ -93,10 +93,10 @@ export function notifyEdited(before: Eat) {
  * "또 갔어요": 한 번 눌러 같은 장소에 지금 시각으로 새 기록을 만든다.
  * 메뉴·별점은 알림의 "내용 추가"로 이어서 적거나 나중에 채운다.
  */
-export function recordAgain(place: Place, menus: string[] = []) {
+export function recordAgain(place: Place, menus: string[] = [], inGroup?: string) {
   const store = useEatsStore()
   const user = useAuthStore().user
-  const groupId = groupForPlace(place.id)
+  const groupId = inGroup && useGroupsStore().byId.has(inGroup) ? inGroup : groupForPlace(place.id)
   useGroupsStore().use(groupId)
   const eat: Eat = { id: crypto.randomUUID(), groupId, userId: user?.id ?? 0, userName: user?.name ?? null, place, eatenAt: new Date().toISOString(), rating: null, memo: null, menus, source: 'manual' }
   store.save(eat, store.placeRef(eat))

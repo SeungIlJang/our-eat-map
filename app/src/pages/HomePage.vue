@@ -5,16 +5,24 @@ import { computed, onMounted, ref, watch } from 'vue'
 import {
   IonButton, IonButtons, IonContent, IonHeader, IonIcon, IonPage, IonRefresher, IonRefresherContent, IonSkeletonText, IonTitle, IonToolbar,
 } from '@ionic/vue'
-import { settingsOutline, star } from 'ionicons/icons'
+import { chevronForward, settingsOutline, star } from 'ionicons/icons'
 import { api } from '@/api'
 import { relativeDay } from '@/lib/datetime'
 import { findVisited, formatDistance, visitedPlaces } from '@/lib/places'
+import { recommendByGroup, type Suggestion } from '@/lib/recommend'
+import { tipActive } from '@/lib/tipPrefs'
+import { tipPrefOf } from '@/services/tipPrefs'
+import { useGroupsStore } from '@/stores/groups'
+import { addLater } from '@/services/wishActions'
+import { eatWeatherKey } from '@/lib/weather'
+import { loadWeather, todayWeather, weatherOn } from '@/services/weather'
 import { PERIOD_LABEL, concentration, filterEats, menuCountText, rankMenus, rankPlaces, stalePlaces, type Period, type RankSort } from '@/lib/stats'
 import { currentPosition, locationChoice } from '@/services/location'
 import { locationIntro, openRecord, openRecordWith, recordAgain, showPlaceRecords } from '@/services/recordSheet'
 import { useEatsStore } from '@/stores/eats'
 import ScopeChips from '@/components/ScopeChips.vue'
 import WishHome from '@/components/WishHome.vue'
+import CoachTip from '@/components/CoachTip.vue'
 import { useWishesStore } from '@/stores/wishes'
 import { useScope } from '@/services/scope'
 import { useFiltersStore } from '@/stores/filters'
@@ -32,6 +40,40 @@ const ranking = computed(() => rankPlaces(filtered.value, filters.sort))
 const insight = computed(() => concentration(ranking.value))
 const menuRanks = computed(() => rankMenus(filtered.value, filters.sort))
 const visibleMenus = computed(() => (showAll.value ? menuRanks.value : menuRanks.value.slice(0, 10)))
+// 오늘의 추천: 그룹마다 그 그룹의 기록으로 따로 추천한다(기간·유형 필터와는 상관없다).
+// 전체 보기에서는 지금 추천을 받기로 한 그룹(그룹 탭의 추천 설정: 받기 · 요일 · 시간)을 돌아가며, 그룹을 고르면 그 그룹만.
+const groupsStore = useGroupsStore()
+const tips = computed(() => {
+  const now = new Date()
+  const list = group.value ? [group.value] : groupsStore.groups
+  return recommendByGroup(list, store.eats, now, { today: todayWeather(), of: (eat) => weatherOn(eatWeatherKey(eat)) }, (id) => tipActive(tipPrefOf(id), now), 12)
+    .filter((t) => !answered.value.includes(tipKey(t))).slice(0, 3)
+})
+
+// 추천에 답하면(먹었어요 · 담에먹자) 그 추천은 오늘 다시 보이지 않는다. 날짜가 바뀌면 다시 나온다.
+const ANSWERED_KEY = 'oem_tips_answered'
+const todayKey = () => new Date().toDateString()
+const tipKey = (t: Suggestion) => `${t.groupId ?? ''}|${t.kind}|${t.menu ?? ''}|${t.place?.id ?? ''}`
+const readAnswered = (): string[] => { try { const v = JSON.parse(localStorage.getItem(ANSWERED_KEY) || 'null'); return v?.day === todayKey() && Array.isArray(v.keys) ? v.keys : [] } catch { return [] } }
+const answered = ref<string[]>(readAnswered())
+function answer(t: Suggestion) {
+  answered.value = [...answered.value, tipKey(t)]
+  localStorage.setItem(ANSWERED_KEY, JSON.stringify({ day: todayKey(), keys: answered.value }))
+}
+/** 먹었어요: 그 가게에 지금 시각으로 기록한다(알림에서 내용을 더 적거나 취소할 수 있다). */
+function ateTip(t: Suggestion) {
+  if (!t.place) return
+  recordAgain(t.place, t.menu ? [t.menu] : [], t.groupId)
+  answer(t)
+}
+/** 담에먹자: 오늘은 아니고 다음에. */
+function laterTip(t: Suggestion) {
+  if (!t.menu) return
+  addLater(t.menu, t.place?.name ?? null, t.groupId)
+  answer(t)
+}
+// 기록에 그날의 날씨를 붙여 둔다(뭉갠 가게 좌표와 날짜만 서버로 간다). 기록이 바뀌면 모자란 것만 더 받는다.
+watch(() => store.eats.length, () => { void loadWeather(store.eats) }, { immediate: true })
 const stale = computed(() => stalePlaces(rankPlaces(scopedEats.value), new Date()))
 
 const showAll = ref(false)
@@ -119,15 +161,36 @@ const rating = (value: number | null) => (value === null ? null : value.toFixed(
           <div class="emoji" aria-hidden="true">🍽️</div>
           <h2>{{ group ? `${group.name}의 첫 기록을 남겨 보세요` : '첫 기록을 남겨 보세요' }}</h2>
           <p>밖에서 먹을 때마다 기록하면<br />어디를 몇 번 갔는지 순위로 보여드려요.</p>
+          <CoachTip id="home-add">오른쪽 아래 <strong>＋ 버튼</strong>으로도 언제든 기록할 수 있어요. 장소만 골라 저장해도 돼요.</CoachTip>
           <ion-button size="large" @click="openRecord">먹은 것 기록하기</ion-button>
         </div>
 
         <template v-else>
+          <!-- 오늘의 추천: 음식 관련 날 · 요일 습관 · 너무 자주 먹은 메뉴. 건넬 말이 없으면 보이지 않는다. -->
+          <section v-if="tips.length" class="card tips" aria-label="오늘의 추천">
+            <h2>오늘의 추천</h2>
+            <div v-for="tip in tips" :key="tipKey(tip)" class="tip-item">
+              <span v-if="groupsStore.multiple && tip.groupName" class="tip-group">{{ tip.groupName }}</span>
+              <component :is="tip.place ? 'button' : 'div'" class="tip" :class="{ 'plain-button': tip.place }" :aria-label="tip.place ? `${tip.text} ${tip.place.name} 기록 보기` : undefined" @click="tip.place && showPlaceRecords(tip.place)">
+                <span class="grow"><strong>{{ tip.text }}</strong><span v-if="tip.sub" class="muted">{{ tip.sub }}</span></span>
+                <ion-icon v-if="tip.place" :icon="chevronForward" aria-hidden="true" />
+              </component>
+              <!-- 답하기: 먹었으면 바로 기록, 오늘이 아니면 담에먹자에 올린다. -->
+              <div v-if="tip.place || tip.menu" class="tip-actions">
+                <button v-if="tip.place" class="tip-btn main" @click="ateTip(tip)">먹었어요</button>
+                <button v-if="tip.menu" class="tip-btn" @click="laterTip(tip)">담에먹자</button>
+              </div>
+            </div>
+            <p v-if="tips.some((t) => t.kind === 'weather')" class="credit">날씨 자료: Open-Meteo.com</p>
+          </section>
+
           <!-- 3. 인사이트 -->
           <div v-if="insightText" class="card insight">
             <strong>{{ insightText.main }}</strong>
             <span>{{ insightText.sub }}</span>
           </div>
+
+          <CoachTip id="home-rank"><strong>가게를 누르면</strong> 그 가게의 기록만 볼 수 있어요. “또 갔어요”는 한 번 눌러 바로 기록돼요.</CoachTip>
 
           <!-- 4. 많이 간 순 -->
           <div class="section-head">
@@ -243,6 +306,21 @@ const rating = (value: number | null) => (value === null ? null : value.toFixed(
 ion-title { font-weight: 800; font-size: 20px; }
 
 .divider { flex: none; width: 1px; background: var(--app-border); margin: 8px 2px; }
+
+.tips { display: grid; gap: 2px; margin-top: 14px; padding: 12px 14px; }
+.tips h2 { font-size: 15px; font-weight: 700; margin: 0; color: var(--app-accent-text); }
+.tip { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 52px; padding: 6px 0; text-align: left; }
+.tip-item + .tip-item { border-top: 1px solid var(--app-border); margin-top: 4px; padding-top: 4px; }
+.tip-group { display: inline-block; margin-top: 6px; padding: 1px 8px; border-radius: 10px; background: var(--app-accent-soft); color: var(--app-accent-text); font-size: 12px; font-weight: 700; }
+.tip-actions { display: flex; gap: 8px; padding: 2px 0 6px; }
+.tip-btn { min-height: 44px; padding: 0 16px; border-radius: 22px; border: 1px solid var(--ion-color-primary); background: none; color: var(--ion-color-primary); font: inherit; font-size: 15px; font-weight: 700; }
+.tip-btn.main { background: var(--ion-color-primary); color: var(--ion-color-primary-contrast); }
+.tip-btn:active { opacity: 0.8; }
+.tip .grow { display: grid; gap: 2px; min-width: 0; }
+.tip strong { font-size: 16px; line-height: 1.4; }
+.tip .muted { font-size: 14px; }
+.tips .credit { margin: 2px 0 0; font-size: 12px; color: var(--app-muted); }
+.tip ion-icon { flex: none; color: var(--app-muted); }
 
 .insight { display: grid; gap: 4px; background: var(--app-accent-soft); border-color: transparent; margin-top: 14px; }
 .insight strong { font-size: 18px; color: var(--app-accent-text); }

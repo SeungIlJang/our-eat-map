@@ -35,6 +35,8 @@ export interface WishPayload {
   kind: WishKind
   title: string
   placeName: string | null
+  lat: number | null
+  lng: number | null
   memo: string | null
   months: number[]
   doneAt: string | null
@@ -79,5 +81,8 @@ export const api = {
   importRegions: (query: string) => request<{ regions: { name: string; lat: number; lng: number }[] }>('GET', `/import/regions?q=${encodeURIComponent(query)}`),
   importMatch: (queries: string[], near: LatLng) =>
     request<{ results: { query: string; near: Candidate[]; nation: Candidate[]; nationTotal: number; error: boolean }[] }>('POST', '/import/match', { queries, near }),
+  // 날씨: 약 10km 칸으로 뭉갠 가게 좌표와 날짜만 간다.
+  weather: (cells: { cell: string; dates: string[] }[]) =>
+    request<{ today: string; cells: Record<string, Record<string, [number, number, number, number] | null>> }>('POST', '/weather', { cells }),
   search: (query: string, pos?: LatLng | null) => request<CandidateResult>('GET', `/places/search?q=${encodeURIComponent(query)}${at(pos)}`),
 }

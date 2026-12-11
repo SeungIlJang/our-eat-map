@@ -53,6 +53,9 @@ export interface Wish {
   kind: WishKind
   title: string
   placeName: string | null
+  /** 지도 위치(선택). 장소를 검색해서 고른 것만 있고, 지도에 다른 색 핀으로 나온다. */
+  lat?: number | null
+  lng?: number | null
   memo: string | null
   months: number[]
   doneAt: string | null

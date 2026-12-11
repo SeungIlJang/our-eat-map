@@ -17,6 +17,8 @@ const wishJson = (row: Row) => ({
   kind: row.kind,
   title: row.title,
   placeName: row.place_name ?? null,
+  lat: row.lat ?? null,
+  lng: row.lng ?? null,
   memo: row.memo ?? null,
   months: monthsFromText(row.months),
   doneAt: row.done_at ?? null,
@@ -59,6 +61,8 @@ export function registerWishRoutes(app: App) {
       ON CONFLICT(id) DO UPDATE SET group_id=excluded.group_id, kind=excluded.kind, title=excluded.title, place_name=excluded.place_name,
         memo=excluded.memo, months=excluded.months, done_at=excluded.done_at, deleted_at=NULL, updated_at=CURRENT_TIMESTAMP`)
       .bind(id, groupId, userId, wish.kind, wish.title, wish.placeName, wish.memo, monthsToText(wish.months), wish.doneAt).run()
+    // 지도 위치는 보냈을 때만 바꾼다(위치를 모르는 예전 앱이 고쳐도 지워지지 않게).
+    if (wish.spot !== undefined) await c.env.DB.prepare('UPDATE wishes SET lat = ?, lng = ? WHERE id = ?').bind(wish.spot?.lat ?? null, wish.spot?.lng ?? null, id).run()
     const row = await c.env.DB.prepare(`${WISH_SELECT} WHERE w.id = ?`).bind(id).first<Row>()
     return c.json(ok(wishJson(row!)))
   })
