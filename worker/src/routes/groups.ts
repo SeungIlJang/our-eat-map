@@ -2,6 +2,7 @@
 // 모든 기록은 그룹에 속하므로, 사용자는 항상 그룹을 하나 이상 갖는다(없으면 여기서 만들어 준다).
 import type { App, Row } from '../types.ts'
 import { ApiError, invalid, notFoundError, ok, readBody } from '../lib/http.ts'
+import { parseTipPref, readTipPref } from '../lib/tipPrefs.ts'
 
 /** 처음 가입하면 만들어 주는 그룹: 우리끼리(커플) · 끼리끼리(모임·직장) · 안끼리(혼자). 이 순서로 보인다. */
 export const STARTER_GROUPS = ['우리끼리', '끼리끼리', '안끼리']
@@ -47,7 +48,7 @@ export const myGroupIds = async (db: D1Database, userId: number): Promise<string
 const listGroups = async (db: D1Database, userId: number) => {
   await myGroupIds(db, userId)
   const [groups, members] = await Promise.all([
-    db.prepare('SELECT g.* FROM groups g JOIN group_members m ON m.group_id = g.id WHERE m.user_id = ? ORDER BY m.sort_order IS NULL, m.sort_order, m.joined_at, g.id').bind(userId).all<Row>(),
+    db.prepare('SELECT g.*, m.tip_pref FROM groups g JOIN group_members m ON m.group_id = g.id WHERE m.user_id = ? ORDER BY m.sort_order IS NULL, m.sort_order, m.joined_at, g.id').bind(userId).all<Row>(),
     db.prepare(`SELECT m.group_id, u.id, u.name, u.avatar_url FROM group_members m JOIN users u ON u.id = m.user_id
       WHERE m.group_id IN (SELECT group_id FROM group_members WHERE user_id = ?) ORDER BY m.joined_at, u.id`).bind(userId).all<Row>(),
   ])
@@ -56,6 +57,7 @@ const listGroups = async (db: D1Database, userId: number) => {
     name: g.name,
     inviteCode: g.invite_code,
     createdBy: g.created_by ?? null,
+    tipPref: readTipPref(g.tip_pref), // 내 추천 설정(사람마다 다르다). 아직 안 정했으면 null
     members: members.results.filter((m) => m.group_id === g.id).map((m) => ({ id: m.id, name: m.name, avatarUrl: m.avatar_url ?? null })),
   }))
 }
@@ -116,6 +118,16 @@ export function registerGroupRoutes(app: App) {
     const name = parseGroupName((await readBody(c)).name)
     await c.env.DB.prepare('UPDATE groups SET name = ? WHERE id = ?').bind(name, id).run()
     return c.json(ok((await listGroups(c.env.DB, userId)).find((g) => g.id === id)))
+  })
+
+  /** 이 그룹에서 내가 받을 추천 설정(받기/안 받기, 평일·주말 시간). 나에게만 적용된다. */
+  app.put('/api/v1/groups/:id/tip-pref', async (c) => {
+    const userId = c.get('userId')
+    const id = c.req.param('id')
+    await requireMember(c.env.DB, userId, id)
+    const pref = parseTipPref((await readBody(c)).pref)
+    await c.env.DB.prepare('UPDATE group_members SET tip_pref = ? WHERE group_id = ? AND user_id = ?').bind(JSON.stringify(pref), id, userId).run()
+    return c.json(ok({ tipPref: pref }))
   })
 
   /** 초대 코드를 새로 만든다. 예전 링크·코드로는 더 들어올 수 없다. */

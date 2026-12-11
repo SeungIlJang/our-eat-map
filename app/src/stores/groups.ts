@@ -7,6 +7,7 @@ import { defineStore } from 'pinia'
 import { api } from '@/api'
 import type { Group } from '@/types'
 import { deviceStore } from '@/services/deviceStore'
+import { syncTipPrefs } from '@/services/tipPrefs'
 
 const INVITE_KEY = 'oem_pending_invite'
 
@@ -70,6 +71,7 @@ export const useGroupsStore = defineStore('groups', () => {
     groups.value = await api.groups()
     loaded.value = true
     persist()
+    syncTipPrefs(groups.value)
   }
 
   function use(groupId: string) {

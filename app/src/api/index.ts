@@ -64,6 +64,7 @@ export const api = {
   joinGroup: (code: string) => request<Group>('POST', '/groups/join', { code }),
   renameGroup: (id: string, name: string) => request<Group>('PUT', `/groups/${id}`, { name }),
   renewInvite: (id: string) => request<Group>('POST', `/groups/${id}/invite-code`),
+  setTipPref: (id: string, pref: unknown) => request<{ tipPref: unknown }>('PUT', `/groups/${id}/tip-pref`, { pref }),
   orderGroups: (ids: string[]) => request<Group[]>('PUT', '/groups/order', { ids }),
   leaveGroup: (id: string) => request<Group[]>('DELETE', `/groups/${id}/members/me`),
   wishes: () => request<Wish[]>('GET', '/wishes'),
