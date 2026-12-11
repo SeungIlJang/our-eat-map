@@ -84,6 +84,11 @@ export async function shrinkImage(file: File, maxSide = READ_MAX_SIDE): Promise<
   }
 }
 
+/** 영수증 사진에서 이번에 먹은 것의 이름을 읽는다. 실패하면 ApiRequestError 를 던진다. */
+export async function readReceipt(file: File): Promise<string[]> {
+  return (await api.readReceipt(await shrinkImage(file))).read
+}
+
 export interface BoardRead { read: string[]; menus: string[]; saved: boolean }
 
 /** 메뉴판 사진을 읽는다. 실패하면 ApiRequestError 를 던진다(메시지를 그대로 보여 줄 수 있다). */

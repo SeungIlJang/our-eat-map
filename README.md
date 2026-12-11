@@ -67,6 +67,7 @@ npm run dev                        # http://localhost:5173 → "개발용 로그
 - 기록 화면의 "메뉴판 사진으로 읽기"로 사진을 고르면, 서버가 Cloudflare Workers AI 로 메뉴 이름만 읽어 **그 가게의 메뉴**(`place_menus`)로 등록한다. 사진은 저장하지 않는다.
 - 메뉴가 등록된 가게는 기록 화면에 "메뉴 선택" 버튼이 생기고, 눌러서 먹은 메뉴를 고른다. 장소처럼 가게 메뉴도 모든 사용자가 함께 쓴다.
 - 처음 기록하는 가게(아직 서버에 없는 곳)는 읽은 메뉴를 기록 저장에 실어 보내(`place.menuBoard`) 그때 등록한다.
+- **영수증으로 읽기**: 같은 자리의 "영수증으로 읽기"로 영수증 사진을 고르면 먹은 것의 이름만 읽어(`POST /api/v1/vision/receipt`) 이번 기록의 메뉴로 바로 넣는다. 금액·카드번호·승인번호는 읽어 오지 않고 사진도 저장하지 않는다. 가게 메뉴에는 기록을 저장할 때 더해진다. 하루 읽기 횟수는 메뉴판과 함께 센다.
 - 무료로 쓴다: Workers AI 무료 한도는 **계정 전체** 하루 10,000 뉴런(UTC 자정 초기화)이고 house-item 과 나눠 쓴다. 실측으로 메뉴판 한 장에 약 46 뉴런. 한도는 `worker/src/lib/menuBoard.ts` 의 `MENU_LIMITS`(사용자당 하루 5회, 전체 하루 15회)에 있다.
 - 키는 없다. `wrangler.jsonc` 의 `ai` 바인딩으로 켠다. 로컬 `wrangler dev` 에서도 실제 Workers AI 를 부르므로 Cloudflare 로그인이 필요하고 사용량이 든다.
 - 규칙은 `worker/src/routes/menus.ts`, `worker/src/lib/menuBoard.ts`, `app/src/services/placeMenus.ts` 에 있다.

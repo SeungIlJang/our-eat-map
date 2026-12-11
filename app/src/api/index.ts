@@ -79,6 +79,12 @@ export const api = {
     for (const [key, value] of idEntries(ids)) form.append(key, value)
     return request<{ read: string[]; menus: string[]; saved: boolean }>('POST', '/vision/menu', form)
   },
+  /** 영수증 사진에서 먹은 것의 이름만 읽는다(금액은 읽어 오지 않고, 사진은 저장하지 않는다). */
+  readReceipt: (file: File) => {
+    const form = new FormData()
+    form.append('file', file)
+    return request<{ read: string[] }>('POST', '/vision/receipt', form)
+  },
   // 카드 내역 가져오기: 가게 이름과 기준 동네 좌표만 서버로 간다. 내역 파일은 폰 안에서만 읽는다.
   importRegions: (query: string) => request<{ regions: { name: string; lat: number; lng: number }[] }>('GET', `/import/regions?q=${encodeURIComponent(query)}`),
   importMatch: (queries: string[], near: LatLng, start = false) =>
