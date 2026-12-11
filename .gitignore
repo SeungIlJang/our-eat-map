@@ -16,3 +16,8 @@ keystore.properties
 
 # OTA 묶음. app/scripts/publish-ota.mjs 가 만든다.
 worker/public/ota/
+
+# iOS 출시 산출물(아카이브, 서명 확인 기록, 연락처가 든 초안)
+release/
+__pycache__/
+*.pyc

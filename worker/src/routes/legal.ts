@@ -1,10 +1,11 @@
 // 스토어 등록에 필요한 공개 문서. 로그인 없이 열린다.
 //   GET /privacy            개인정보처리방침
 //   GET /account-deletion   계정·데이터 삭제 안내
+//   GET /support            고객 지원(App Store 의 지원 URL)
 // 문의 메일은 wrangler vars 의 CONTACT_EMAIL 에서 읽는다.
 import type { App } from '../types.ts'
 
-const EFFECTIVE_DATE = '2026년 12월 9일'
+const EFFECTIVE_DATE = '2026년 12월 11일'
 const APP_NAME = '모두의 먹지도'
 
 const escapeHtml = (value: string) => value.replace(/[&<>"']/g, (ch) => `&#${ch.charCodeAt(0)};`)
@@ -57,12 +58,13 @@ const privacy = (email: string) => page('개인정보처리방침', `
 <tr><th>구분</th><th>항목</th><th>쓰는 곳</th></tr>
 <tr><td>구글 로그인</td><td>이름, 이메일 주소, 프로필 사진 주소, 구글 계정 식별 번호</td><td>계정 만들기와 로그인, 그룹 구성원 표시</td></tr>
 <tr><td>카카오 로그인</td><td>닉네임, 프로필 사진 주소, 카카오 계정 식별 번호</td><td>계정 만들기와 로그인, 그룹 구성원 표시</td></tr>
+<tr><td>Apple 로그인 (아이폰 앱)</td><td>Apple 계정 식별 번호, 이메일 주소(“이메일 가리기”를 고르면 Apple 이 만든 전달용 주소), 처음 로그인할 때 받은 이름</td><td>계정 만들기와 로그인, 그룹 구성원 표시</td></tr>
 <tr><td>직접 남긴 기록</td><td>먹은 곳, 먹은 날짜와 시간, 메뉴, 별점, 메모</td><td>기록 보기, 통계, 그룹 공유</td></tr>
 <tr><td>직접 등록한 장소</td><td>장소 이름, 종류, 지도에서의 자리(좌표), 주소</td><td>지도 표시, 다시 기록하기</td></tr>
 <tr><td>그룹</td><td>그룹 이름, 구성원, 초대 코드, 내가 정한 그룹 순서·숨김·추천 설정</td><td>그룹 공유</td></tr>
 <tr><td>먹자 목록</td><td>먹을 것, 장소 이름, 메모, 먹는 달, 먹은 날</td><td>그룹 공유, 시즌 알림</td></tr>
 </table>
-<p>비밀번호는 받지 않습니다. 로그인은 구글과 카카오가 처리하고, 앱은 위 표의 항목만 전달받습니다.</p>
+<p>비밀번호는 받지 않습니다. 로그인은 구글, 카카오, Apple 이 처리하고, 앱은 위 표의 항목만 전달받습니다.</p>
 
 <h2>2. 위치 정보</h2>
 <ul>
@@ -90,7 +92,7 @@ const privacy = (email: string) => page('개인정보처리방침', `
 <table>
 <tr><th>서비스</th><th>전달되는 정보</th><th>목적</th></tr>
 <tr><td>Cloudflare (미국 등 해외 서버)</td><td>1번 표의 모든 항목, 접속 기록(IP 주소, 요청 시각)</td><td>서버와 데이터베이스 운영. 계정 삭제 때까지 보관</td></tr>
-<tr><td>구글, 카카오</td><td>로그인 요청</td><td>소셜 로그인</td></tr>
+<tr><td>구글, 카카오, Apple</td><td>로그인 요청. Apple 로 로그인한 계정을 삭제하면 Apple 에 연결 해제를 요청합니다.</td><td>소셜 로그인</td></tr>
 <tr><td>카카오 로컬, 공공데이터포털</td><td>검색어, 검색 기준 좌표 (누구의 요청인지는 전달하지 않음)</td><td>주변 장소 검색, 카드 기록 올리기에서 내역의 가게 이름으로 가게 찾기</td></tr>
 <tr><td>Open-Meteo (날씨, CC BY 4.0)</td><td>기록한 가게의 위치를 약 10km 단위로 뭉갠 좌표와 날짜 (누구의 요청인지는 전달하지 않음)</td><td>기록한 날의 날씨를 찾아 “오늘의 추천”에 사용. 서버에 저장하지 않음</td></tr>
 <tr><td>Cloudflare Workers AI</td><td>메뉴판 읽기를 쓸 때 고른 사진 (누구의 요청인지는 전달하지 않음)</td><td>사진에서 메뉴 이름 읽기. 사진은 읽는 데만 쓰고 저장하지 않음</td></tr>
@@ -138,7 +140,7 @@ const deletion = (email: string) => page('계정·데이터 삭제 안내', `
 <p>삭제는 바로 처리되며 되돌릴 수 없습니다.</p>
 
 <h2>앱을 쓸 수 없을 때</h2>
-<p>${contactLine(email)}(으)로 로그인에 쓴 서비스(구글 또는 카카오)와 앱에 표시된 이름을 알려 주세요. 본인 확인 뒤 30일 안에 삭제합니다.</p>
+<p>${contactLine(email)}(으)로 로그인에 쓴 서비스(구글, 카카오 또는 Apple)와 앱에 표시된 이름을 알려 주세요. 본인 확인 뒤 30일 안에 삭제합니다.</p>
 
 <h2>지워지는 것</h2>
 <ul>
@@ -160,7 +162,27 @@ const deletion = (email: string) => page('계정·데이터 삭제 안내', `
 <p><a href="/privacy">개인정보처리방침 보기</a></p>
 `)
 
+const support = (email: string) => page('고객 지원', `
+<h1>${APP_NAME} 고객 지원</h1>
+<p>${APP_NAME}는 밖에서 먹은 곳과 메뉴를 기록하고, 초대한 사람들과 그룹으로 함께 보는 앱입니다.</p>
+
+<h2>문의</h2>
+<p>쓰다가 막히는 점, 오류, 바라는 점은 ${contactLine(email)}(으)로 알려 주세요. 쓰는 기기(아이폰·안드로이드)와 앱의 설정 화면에 보이는 버전을 함께 적어 주시면 더 빨리 도울 수 있습니다.</p>
+
+<h2>자주 묻는 것</h2>
+<ul>
+<li><strong>로그인</strong>: 구글, 카카오, Apple(아이폰) 가운데 하나로 로그인합니다. 지난번과 다른 방식으로 로그인하면 다른 계정이 될 수 있으니, 로그인 화면에 “최근 사용”으로 표시된 방식을 써 주세요.</li>
+<li><strong>그룹에 초대하기</strong>: 그룹 탭에서 초대 링크나 초대 코드를 보냅니다. 받은 사람은 앱을 설치한 뒤 링크의 “그룹에 참여하기”를 누르거나, 그룹 탭의 “코드로 참여”에 코드를 넣습니다.</li>
+<li><strong>위치</strong>: 위치 권한은 선택입니다. 허용하지 않아도 검색과 직접 입력으로 기록할 수 있습니다.</li>
+<li><strong>인터넷이 없을 때</strong>: 기록은 기기에 먼저 저장되고, 연결되면 서버로 올라갑니다.</li>
+<li><strong>계정과 데이터 삭제</strong>: 설정 → “계정 삭제”. 자세한 내용은 <a href="/account-deletion">계정·데이터 삭제 안내</a>에 있습니다.</li>
+</ul>
+
+<p><a href="/privacy">개인정보처리방침 보기</a></p>
+`)
+
 export function registerLegalRoutes(app: App) {
+  app.get('/support', (c) => c.html(support(c.env.CONTACT_EMAIL ?? '')))
   app.get('/privacy', (c) => c.html(privacy(c.env.CONTACT_EMAIL ?? '')))
   app.get('/account-deletion', (c) => c.html(deletion(c.env.CONTACT_EMAIL ?? '')))
 }
