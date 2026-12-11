@@ -4,7 +4,7 @@
 //  2) 내용: 일시·메뉴·별점·메모는 모두 선택 입력. 바로 저장해도 되고 나중에 채워도 된다.
 import { computed, ref, watch } from 'vue'
 import { IonButton, IonContent, IonFooter, IonIcon, IonModal, IonSearchbar, IonSkeletonText, IonSpinner, alertController } from '@ionic/vue'
-import { addCircleOutline, cameraOutline, chevronBack, closeOutline, trashOutline } from 'ionicons/icons'
+import { addCircleOutline, cameraOutline, receiptOutline, chevronBack, closeOutline, trashOutline } from 'ionicons/icons'
 import { api, type PlacePayload } from '@/api'
 import { ApiRequestError } from '@/api/client'
 import StarRating from '@/components/StarRating.vue'
@@ -12,7 +12,7 @@ import { quickTimes, relativeDay, timeOfDay, toLocalInput } from '@/lib/datetime
 import { distanceMeters, findVisited, formatDistance, placeFromCandidate, sortCandidates, visitedPlaces } from '@/lib/places'
 import { menuCounts, menuRanking, rankPlaces, renameMenu } from '@/lib/stats'
 import { currentPosition, lastPosition, locationChoice } from '@/services/location'
-import { cachedMenus, fetchPlaceMenus, idsOfCandidate, idsOfPlace, readMenuBoard, type PlaceIds } from '@/services/placeMenus'
+import { cachedMenus, fetchPlaceMenus, idsOfCandidate, idsOfPlace, readMenuBoard, readReceipt, type PlaceIds } from '@/services/placeMenus'
 import { closeRecord, locationIntro, notifyEdited, notifyInfo, notifySaved, recordSheet, removeWithUndo, showOnMap } from '@/services/recordSheet'
 import { useAuthStore } from '@/stores/auth'
 import { useEatsStore } from '@/stores/eats'
@@ -203,6 +203,30 @@ async function onBoardPicked(event: Event) {
     boardMessage.value = error instanceof ApiRequestError ? error.message : '메뉴판을 읽지 못했습니다.'
   } finally {
     boardBusy.value = false
+  }
+}
+
+// ── 영수증 사진: 이번에 먹은 것을 읽어 이 기록의 메뉴로 바로 넣는다(가게 메뉴판과 달리 고르는 단계가 없다). ──
+const receiptBusy = ref(false)
+const receiptInput = ref<HTMLInputElement | null>(null)
+async function onReceiptPicked(event: Event) {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  input.value = ''
+  if (!file || receiptBusy.value) return
+  receiptBusy.value = true
+  boardMessage.value = ''
+  try {
+    const read = await readReceipt(file)
+    if (!read.length) { boardMessage.value = '영수증에서 메뉴를 찾지 못했어요. 품목이 또렷하게 나오게 다시 찍어 주세요.'; return }
+    const before = menus.value.length
+    for (const name of read) addMenu(name)
+    const added = menus.value.length - before
+    boardMessage.value = added ? `영수증에서 메뉴 ${added}개를 넣었어요. 아닌 것은 눌러서 빼 주세요.` : '영수증의 메뉴가 이미 들어 있어요.'
+  } catch (error) {
+    boardMessage.value = error instanceof ApiRequestError ? error.message : '영수증을 읽지 못했습니다.'
+  } finally {
+    receiptBusy.value = false
   }
 }
 
@@ -512,6 +536,12 @@ const rowMeta = (row: Row) => [PLACE_TYPE_LABEL[row.type], formatDistance(row.di
                 {{ boardBusy ? '메뉴판 읽는 중…' : shopMenus.length ? '메뉴판 더 읽기' : '메뉴판 사진으로 읽기' }}
               </button>
               <input ref="boardInput" class="visually-hidden" type="file" accept="image/*" tabindex="-1" aria-hidden="true" @change="onBoardPicked" />
+              <!-- 영수증: 이번에 먹은 것을 읽어 바로 넣는다. 금액은 읽어 오지 않는다. -->
+              <button type="button" class="plain-button tool" :disabled="receiptBusy" @click="receiptInput?.click()">
+                <ion-spinner v-if="receiptBusy" name="crescent" /><ion-icon v-else :icon="receiptOutline" aria-hidden="true" />
+                {{ receiptBusy ? '영수증 읽는 중…' : '영수증으로 읽기' }}
+              </button>
+              <input ref="receiptInput" class="visually-hidden" type="file" accept="image/*" tabindex="-1" aria-hidden="true" @change="onReceiptPicked" />
             </div>
             <p v-if="boardMessage" class="muted board-message" aria-live="polite">{{ boardMessage }}</p>
             <div v-if="pickerOpen && shopMenus.length" class="menu-picker" role="group" aria-label="이 가게의 메뉴">

@@ -22,6 +22,9 @@ import { locationIntro, openRecord, openRecordWith, recordAgain, showPlaceRecord
 import { useEatsStore } from '@/stores/eats'
 import ScopeChips from '@/components/ScopeChips.vue'
 import WishHome from '@/components/WishHome.vue'
+import InstantPick from '@/components/InstantPick.vue'
+import TodayPick from '@/components/TodayPick.vue'
+import { decideToday } from '@/services/todayPick'
 import CoachTip from '@/components/CoachTip.vue'
 import { useWishesStore } from '@/stores/wishes'
 import { useScope } from '@/services/scope'
@@ -50,7 +53,7 @@ const tips = computed(() => {
     .filter((t) => !answered.value.includes(tipKey(t))).slice(0, 3)
 })
 
-// 추천에 답하면(먹었어요 · 담에먹자) 그 추천은 오늘 다시 보이지 않는다. 날짜가 바뀌면 다시 나온다.
+// 추천에 답하면(이걸로 정했어요 · 담에먹자) 그 추천은 오늘 다시 보이지 않는다. 날짜가 바뀌면 다시 나온다.
 const ANSWERED_KEY = 'oem_tips_answered'
 const todayKey = () => new Date().toDateString()
 const tipKey = (t: Suggestion) => `${t.groupId ?? ''}|${t.kind}|${t.menu ?? ''}|${t.place?.id ?? ''}`
@@ -60,10 +63,11 @@ function answer(t: Suggestion) {
   answered.value = [...answered.value, tipKey(t)]
   localStorage.setItem(ANSWERED_KEY, JSON.stringify({ day: todayKey(), keys: answered.value }))
 }
-/** 먹었어요: 그 가게에 지금 시각으로 기록한다(알림에서 내용을 더 적거나 취소할 수 있다). */
-function ateTip(t: Suggestion) {
-  if (!t.place) return
-  recordAgain(t.place, t.menu ? [t.menu] : [], t.groupId)
+/** 이걸로 정했어요: 추천은 먹기 전에 보는 것이라 바로 기록하지 않고, 홈 맨 위에 "오늘 먹기로 한 곳"으로 올려 둔다. */
+function pickTip(t: Suggestion) {
+  const title = t.place?.name ?? t.menu
+  if (!title) return
+  decideToday({ title, groupId: t.groupId ?? groupsStore.defaultGroupId, place: t.place ?? null, menu: t.menu ?? null, wishId: null })
   answer(t)
 }
 /** 담에먹자: 오늘은 아니고 다음에. */
@@ -147,6 +151,9 @@ const rating = (value: number | null) => (value === null ? null : value.toFixed(
           <ion-button size="small" fill="outline" :disabled="store.syncing" @click="store.sync()">다시 시도</ion-button>
         </div>
 
+        <!-- 오늘 먹기로 한 곳: 추천에서 정해 둔 것. 먹은 뒤 여기서 기록한다. -->
+        <TodayPick />
+
         <!-- 2. 먹자: 지금 먹을 철 · 담에먹자 -->
         <WishHome />
 
@@ -166,6 +173,9 @@ const rating = (value: number | null) => (value === null ? null : value.toFixed(
         </div>
 
         <template v-else>
+          <!-- 바로 추천: 누르면 즉시 하나 골라 준다(오늘의 추천과 달리 조건을 기다리지 않는다). -->
+          <InstantPick />
+
           <!-- 오늘의 추천: 음식 관련 날 · 요일 습관 · 너무 자주 먹은 메뉴. 건넬 말이 없으면 보이지 않는다. -->
           <section v-if="tips.length" class="card tips" aria-label="오늘의 추천">
             <h2>오늘의 추천</h2>
@@ -175,9 +185,9 @@ const rating = (value: number | null) => (value === null ? null : value.toFixed(
                 <span class="grow"><strong>{{ tip.text }}</strong><span v-if="tip.sub" class="muted">{{ tip.sub }}</span></span>
                 <ion-icon v-if="tip.place" :icon="chevronForward" aria-hidden="true" />
               </component>
-              <!-- 답하기: 먹었으면 바로 기록, 오늘이 아니면 담에먹자에 올린다. -->
+              <!-- 답하기: 오늘 먹을 거면 정해 두고(먹은 뒤 홈 맨 위에서 기록), 오늘이 아니면 담에먹자에 올린다. -->
               <div v-if="tip.place || tip.menu" class="tip-actions">
-                <button v-if="tip.place" class="tip-btn main" @click="ateTip(tip)">먹었어요</button>
+                <button class="tip-btn main" @click="pickTip(tip)">{{ tip.place ? '여기로 정했어요' : '이걸로 정했어요' }}</button>
                 <button v-if="tip.menu" class="tip-btn" @click="laterTip(tip)">담에먹자</button>
               </div>
             </div>
