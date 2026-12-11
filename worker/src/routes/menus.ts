@@ -19,6 +19,17 @@ Reply with ONLY a JSON object, no other text:
 - If the same item has size or temperature options (HOT/ICE, 소/중/대), list the item once.
 - Do not guess or invent items. If the photo is not a menu or nothing is readable, reply {"menus": []}.`
 
+// 영수증: 이번에 먹은 것만 읽는다. 금액·카드번호·승인번호 같은 것은 읽어 오지 않는다.
+const RECEIPT_PROMPT = `You look at a photo of a receipt from a restaurant, cafe or food shop (usually Korean) and list the food and drink items that were ordered.
+Reply with ONLY a JSON object, no other text:
+{"menus": [string, ...]}
+
+- One entry per ordered food or drink item, copied exactly as printed, in the language printed (Korean stays Korean). If the same item appears more than once, list it once.
+- Names only: no prices, quantities, unit counts, totals, tax (부가세), discounts, points, change, payment method, card numbers, approval numbers, dates, times, table numbers, shop name, address, phone number or business registration number.
+- Skip lines that are not food or drink (such as 봉투, 쇼핑백, 포장비, 배달비, 할인, 쿠폰, 적립).
+- Do not guess or invent items. If the photo is not a receipt or nothing is readable, reply {"menus": []}.`
+const PROMPTS = { menu: PROMPT, receipt: RECEIPT_PROMPT }
+
 const toBase64 = (bytes: Uint8Array) => {
   let bin = ''
   for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
@@ -65,18 +76,20 @@ export function registerMenuRoutes(app: App) {
   })
 
   /**
-   * 메뉴판 사진에서 메뉴 이름을 읽는다. 사진은 저장하지 않는다.
+   * 사진에서 메뉴 이름을 읽는다. 사진은 저장하지 않는다. 메뉴판(/vision/menu)과 영수증(/vision/receipt)이 하루 횟수를 함께 쓴다.
+   * - 메뉴판: 그 가게에서 고를 수 있는 메뉴. 가게 메뉴로 등록한다.
+   * - 영수증: 이번에 먹은 것. 이름만 돌려주고 등록하지 않는다(기록을 저장하면 그때 가게 메뉴에 더해진다).
    * form: file(사진), placeId / publicId / kakaoPlaceId(선택. 그 가게가 이미 서버에 있으면 읽은 메뉴를 바로 등록한다)
    * 아직 서버에 없는 가게(처음 기록하는 곳)는 앱이 기록을 저장할 때 place.menuBoard 로 함께 보낸다.
    */
-  app.post('/api/v1/vision/menu', async (c) => {
+  for (const kind of ['menu', 'receipt'] as const) app.post(`/api/v1/vision/${kind}`, async (c) => {
     let form: FormData
     try { form = await c.req.formData() } catch { throw new ApiError(400, 'INVALID_FILE', '이미지 파일이 필요합니다.') }
     const file = form.get('file')
     if (!(file instanceof File)) throw invalid('이미지 파일이 필요합니다.')
     if (!TYPES.includes(file.type)) throw invalid('jpg, png, webp 이미지만 읽을 수 있습니다.')
     if (file.size > MAX_BYTES) throw new ApiError(413, 'FILE_TOO_LARGE', '읽을 사진은 2MB 이하여야 합니다.')
-    if (!c.env.AI) throw new ApiError(503, 'AI_UNAVAILABLE', '메뉴판 읽기를 지금 사용할 수 없습니다.')
+    if (!c.env.AI) throw new ApiError(503, 'AI_UNAVAILABLE', '사진 읽기를 지금 사용할 수 없습니다.')
 
     // 하루 사용량. 무료 한도를 넘지 않게 사용자별 · 전체 횟수를 함께 본다.
     const userId = c.get('userId')
@@ -85,7 +98,7 @@ export function registerMenuRoutes(app: App) {
       .prepare("SELECT coalesce(sum(count), 0) AS total, coalesce(sum(CASE WHEN user_id = ? THEN count END), 0) AS mine FROM ai_usage WHERE day = date('now')")
       .bind(userId).first<Row>()
     if (Number(used?.total) >= MENU_LIMITS.readsPerDay || Number(used?.mine) >= MENU_LIMITS.readsPerUserPerDay) {
-      throw new ApiError(429, 'AI_RATE_LIMIT', '오늘 메뉴판 읽기 횟수를 모두 썼습니다. 내일 다시 하거나 메뉴를 직접 입력해 주세요.')
+      throw new ApiError(429, 'AI_RATE_LIMIT', '오늘 사진 읽기(메뉴판·영수증) 횟수를 모두 썼습니다. 내일 다시 하거나 메뉴를 직접 입력해 주세요.')
     }
     // 읽기에 실패해도 횟수는 센다(실패를 반복시켜 한도를 넘기는 것을 막는다). 지난 기록은 함께 지운다.
     await db.batch([
@@ -97,19 +110,20 @@ export function registerMenuRoutes(app: App) {
     try {
       const image = `data:${file.type};base64,${toBase64(new Uint8Array(await file.arrayBuffer()))}`
       const result = await (c.env.AI as any).run(MODEL, {
-        messages: [{ role: 'user', content: [{ type: 'text', text: PROMPT }, { type: 'image_url', image_url: { url: image } }] }],
+        messages: [{ role: 'user', content: [{ type: 'text', text: PROMPTS[kind] }, { type: 'image_url', image_url: { url: image } }] }],
         max_tokens: 1500,
         temperature: 0,
       })
       reply = result?.response ?? result
       // 사용량 확인용(observability 로그). 한도(MENU_LIMITS)를 조정할 때 본다.
-      console.log('vision/menu usage', JSON.stringify(result?.usage ?? null))
+      console.log(`vision/${kind} usage`, JSON.stringify(result?.usage ?? null))
     } catch (error) {
-      console.error('vision/menu failed', error)
-      throw new ApiError(503, 'AI_UNAVAILABLE', '메뉴판을 읽지 못했습니다. 잠시 뒤 다시 해 주세요.')
+      console.error(`vision/${kind} failed`, error)
+      throw new ApiError(503, 'AI_UNAVAILABLE', kind === 'receipt' ? '영수증을 읽지 못했습니다. 잠시 뒤 다시 해 주세요.' : '메뉴판을 읽지 못했습니다. 잠시 뒤 다시 해 주세요.')
     }
 
     const read = cleanMenuNames(parseModelReply(reply)?.menus)
+    if (kind === 'receipt') return c.json(ok({ read: read.slice(0, 20) }))
     const placeId = await findPlaceId(db, readIds((key) => form.get(key)))
     if (placeId && read.length) await addPlaceMenus(db, placeId, userId, read)
     return c.json(ok({ read, menus: placeId ? await menusOf(db, placeId) : read, saved: !!placeId && read.length > 0 }))

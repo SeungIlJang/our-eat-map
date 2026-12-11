@@ -24,10 +24,16 @@ test('음식 관련 날: 복날·동지는 해마다 다르고, 삼겹살데이�
 
 test('기록이 적으면 아무 말도 하지 않는다', () => {
   assert.deepEqual(recommend([], now), [])
-  assert.deepEqual(recommend([eat('a', daysAgo(7), ['비빔밥']), eat('a', daysAgo(14), ['비빔밥'])], now), [])
+  assert.deepEqual(recommend([eat('a', daysAgo(7), ['비빔밥'])], now), [])
 })
 
-test('요일 습관: 최근 같은 요일에 3번 이상 먹은 메뉴', () => {
+test('요일 습관: 같은 요일에 2번이면 말을 건다', () => {
+  const [s] = recommend([eat('한식당', daysAgo(7), ['굴국밥']), eat('한식당', daysAgo(21), ['굴국밥'])], now)
+  assert.equal(s.kind, 'weekday')
+  assert.equal(s.menu, '굴국밥')
+})
+
+test('요일 습관: 최근 같은 요일에 여러 번 먹은 메뉴', () => {
   const eats = [7, 14, 21, 28].map((d) => eat('한식당', daysAgo(d), ['비빔밥']))
   const [s] = recommend(eats, now)
   assert.equal(s.kind, 'weekday')
@@ -211,8 +217,8 @@ test('추천 설정: 끄기, 평일과 주말을 따로', () => {
 test('그룹별 추천: 그룹마다 따로 세고, 받지 않는 그룹은 빼고, 그룹을 돌아가며 고른다', () => {
   const inGroup = (g, list) => list.map((e) => ({ ...e, groupId: g }))
   const work = inGroup('work', [7, 14, 21].map((d) => eat('구내식당', daysAgo(d), ['제육볶음'])))
-  // 커플 그룹: 같은 요일에 2번뿐. 직장 기록과 합쳐 세면 안 된다.
-  const couple = inGroup('couple', [7, 14].map((d) => eat('파스타집', daysAgo(d), ['파스타'])))
+  // 커플 그룹: 같은 요일에 1번뿐. 직장 기록과 합쳐 세면 안 된다.
+  const couple = inGroup('couple', [7].map((d) => eat('파스타집', daysAgo(d), ['파스타'])))
   const groups = [{ id: 'couple', name: '우리끼리' }, { id: 'work', name: '끼리끼리' }]
   const all = recommendByGroup(groups, [...work, ...couple], now, undefined, () => true)
   assert.deepEqual(all.map((s) => [s.groupName, s.menu]), [['끼리끼리', '제육볶음']])
