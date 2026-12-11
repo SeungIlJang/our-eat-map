@@ -1,11 +1,13 @@
 <script setup lang="ts">
-// 지도 탭: 먹은 곳을 핀으로(많이 갈수록 크게) 보여 준다. 핀을 누르면 아래에 요약이 뜨고,
+// 지도 탭: 먹은 곳을 핀으로(많이 갈수록 크게) 보여 준다. 화면에서 겹치는 핀은 하나의 원으로 묶고 숫자를 더한다.
+// 핀을 누르면 아래에 요약이 뜨고,
 // 지도를 길게 누르면 그 자리에 새 장소를 직접 등록할 수 있다(노점처럼 검색에 없는 곳).
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { IonButton, IonContent, IonHeader, IonIcon, IonPage, IonSpinner, IonTitle, IonToolbar, onIonViewDidEnter } from '@ionic/vue'
 import { closeOutline, locate, openOutline, star, chevronForward } from 'ionicons/icons'
 import { relativeDay } from '@/lib/datetime'
 import { installMapLongPress, pinSize } from '@/lib/mapLongPress'
+import { clusterPins } from '@/lib/pinCluster'
 import { PERIOD_LABEL, filterEats, menuCountText, rankPlaces, type Period, type PlaceStat } from '@/lib/stats'
 import { currentPosition, lastPosition, locationChoice } from '@/services/location'
 import { MapLoadError, loadNaverMaps, type NaverMaps } from '@/services/naverMap'
@@ -73,6 +75,8 @@ let fitted = false
 
 const selectedId = ref<string | null>(null)
 const selected = computed<PlaceStat | null>(() => stats.value.find((s) => s.place.id === selectedId.value) ?? null)
+/** 묶인 핀을 눌렀는데 더 확대해도 풀리지 않을 때(같은 건물 등) 보여 주는 그 묶음의 가게 목록. */
+const bundle = ref<PlaceStat[] | null>(null)
 const draft = ref<LatLng | null>(null) // 길게 눌러 찍은 자리
 const listOpen = ref(false) // 좌표 없는 곳 목록
 // 위치 없는 곳에 핀 달기(또는 어긋난 핀 고치기): 이 장소의 자리를 지도에서 길게 눌러 정하는 중.
@@ -96,7 +100,10 @@ async function init() {
       selectedWishId.value = null
       draft.value = null
       listOpen.value = false
+      bundle.value = null
     })
+    // 겹침은 화면 거리로 따지므로 확대·축소하면 다시 묶는다.
+    N.Event.addListener(map, 'zoom_changed', () => requestAnimationFrame(drawMarkers))
     removeLongPress = installMapLongPress(mapEl.value, (point) => {
       const coord = map.getProjection().fromOffsetToCoord(new N.Point(point.x, point.y))
       lastHoldAt = Date.now()
@@ -105,6 +112,7 @@ async function init() {
       selectedId.value = null
       selectedWishId.value = null
       listOpen.value = false
+      bundle.value = null
       draft.value = { lat: coord.lat(), lng: coord.lng() }
     })
     maps.value = N
@@ -128,22 +136,72 @@ const pinIcon = (N: NaverMaps, s: PlaceStat, on: boolean) => {
   return { content: pinHtml(s, on), size: new N.Size(box, box), anchor: new N.Point(box / 2, box / 2) }
 }
 
+/** 묶음 핀의 색: 묶인 가게가 모두 같은 그룹 색이면 그 색, 섞였으면 짙은 갈색. */
+const MIXED_COLOR = '#4a3426'
+const bundleHtml = (members: PlaceStat[], total: number) => {
+  const colors = new Set(members.map((s) => pinColor(s.place.id)))
+  const color = colors.size === 1 ? [...colors][0] : MIXED_COLOR
+  return `<div class="eat-pin bundle" role="button" aria-label="${members.length}곳, 모두 ${total}번" style="--pin:${pinSize(total)}px;--pin-color:${color}"><span>${total}</span></div>`
+}
+
+/** 묶인 핀을 누르면: 풀릴 때까지 확대한다. 끝까지 확대해도 겹치는 곳(같은 건물 등)은 목록으로 보여 준다. */
+function openBundle(members: PlaceStat[]) {
+  const N = maps.value
+  if (!N || !map) return
+  draft.value = null
+  listOpen.value = false
+  selectedWishId.value = null
+  selectedId.value = null
+  const bounds = new N.LatLngBounds()
+  for (const s of members) bounds.extend(new N.LatLng(s.place.lat, s.place.lng))
+  const before = map.getZoom()
+  if (before < 19) {
+    bundle.value = null
+    map.fitBounds(bounds, { top: 80, right: 60, bottom: 80, left: 60, maxZoom: 19 })
+    if (map.getZoom() <= before) { map.setCenter(bounds.getCenter()); map.setZoom(Math.min(before + 2, 19)) }
+    return
+  }
+  bundle.value = [...members].sort((a, b) => b.count - a.count)
+}
+
 function drawMarkers() {
   const N = maps.value
   if (!N || !map) return
   for (const m of markers) m.setMap(null)
+  const projection = map.getProjection()
+  const byId = new Map(pinned.value.map((s) => [s.place.id, s]))
+  const points = pinned.value.map((s) => {
+    const p = projection.fromCoordToOffset(new N.LatLng(s.place.lat, s.place.lng))
+    return { id: s.place.id, x: p.x, y: p.y, count: s.count }
+  })
+  // 겹치는 핀은 하나의 원으로 묶고 숫자를 더한다. 지금 고른 핀은 묶지 않고 따로 보여 준다.
+  const clusters = clusterPins(points, pinSize, new Set(selectedId.value ? [selectedId.value] : []))
   // 작은 핀이 큰 핀에 가려 눌리지 않는 일이 없게, 적게 간 곳을 위에 그린다.
-  markers = pinned.value.map((s) => {
+  markers = clusters.map((c) => {
+    if (c.ids.length === 1) {
+      const s = byId.get(c.ids[0])!
+      const on = s.place.id === selectedId.value
+      const marker = new N.Marker({
+        map, position: new N.LatLng(s.place.lat, s.place.lng), title: s.place.name,
+        icon: pinIcon(N, s, on), zIndex: on ? 1200 : 1000 - Math.min(s.count, 900),
+      })
+      N.Event.addListener(marker, 'click', () => {
+        draft.value = null
+        listOpen.value = false
+        bundle.value = null
+        selectedWishId.value = null
+        selectedId.value = s.place.id
+      })
+      return marker
+    }
+    const members = c.ids.map((id) => byId.get(id)!)
+    const box = Math.max(pinSize(c.total), 44)
     const marker = new N.Marker({
-      map, position: new N.LatLng(s.place.lat, s.place.lng), title: s.place.name,
-      icon: pinIcon(N, s, s.place.id === selectedId.value), zIndex: 1000 - Math.min(s.count, 900),
+      map, position: projection.fromOffsetToCoord(new N.Point(c.x, c.y)), title: `${members.length}곳`,
+      icon: { content: bundleHtml(members, c.total), size: new N.Size(box, box), anchor: new N.Point(box / 2, box / 2) },
+      zIndex: 1000 - Math.min(c.total, 900),
     })
-    N.Event.addListener(marker, 'click', () => {
-      draft.value = null
-      listOpen.value = false
-      selectedWishId.value = null
-      selectedId.value = s.place.id
-    })
+    N.Event.addListener(marker, 'click', () => openBundle(members))
     return marker
   })
 }
@@ -292,6 +350,11 @@ async function placeAt(pos: LatLng) {
   }
 }
 
+function pickBundled(s: PlaceStat) {
+  bundle.value = null
+  selectedId.value = s.place.id
+}
+
 function pickUnpinned(s: PlaceStat) {
   listOpen.value = false
   selectedId.value = s.place.id
@@ -346,8 +409,8 @@ onBeforeUnmount(() => { removeLongPress?.(); map?.destroy?.() })
             <li v-if="wishPins.some((w) => w.kind === 'season')"><i class="flag" :style="{ background: WISH_COLORS.season }" aria-hidden="true"></i>시즌먹자</li>
           </ul>
 
-          <div class="controls" :class="{ lifted: selected || selectedWish || draft || listOpen || placing }">
-            <button v-if="unpinned.length" class="pill" @click="listOpen = !listOpen; selectedId = null; draft = null">위치 없는 곳 {{ unpinned.length }}</button>
+          <div class="controls" :class="{ lifted: selected || selectedWish || draft || listOpen || placing || bundle }">
+            <button v-if="unpinned.length" class="pill" @click="listOpen = !listOpen; selectedId = null; draft = null; bundle = null">위치 없는 곳 {{ unpinned.length }}</button>
             <span class="grow"></span>
             <button class="round" aria-label="내 위치로 이동" :disabled="locating" @click="goToMe">
               <ion-spinner v-if="locating" name="crescent" /><ion-icon v-else :icon="locate" />
@@ -415,6 +478,21 @@ onBeforeUnmount(() => { removeLongPress?.(); map?.destroy?.() })
             <button class="plain-button icon-button" aria-label="닫기" @click="draft = null"><ion-icon :icon="closeOutline" /></button>
           </div>
           <div class="actions"><ion-button @click="registerDraft">이 자리로 기록하기</ion-button></div>
+        </section>
+
+        <!-- 끝까지 확대해도 겹치는 핀 묶음: 그 자리의 가게 목록 -->
+        <section v-else-if="bundle" class="panel card list-panel" data-toast-anchor>
+          <div class="panel-head">
+            <div class="grow">
+              <h2>이 자리에 {{ bundle.length }}곳</h2>
+              <p class="muted">가까이 붙어 있어 핀을 하나로 묶었어요. 가게를 골라 주세요.</p>
+            </div>
+            <button class="plain-button icon-button" aria-label="닫기" @click="bundle = null"><ion-icon :icon="closeOutline" /></button>
+          </div>
+          <button v-for="s in bundle" :key="s.place.id" class="plain-button row" @click="pickBundled(s)">
+            <span class="row-name">{{ s.place.name }}</span>
+            <span class="muted">{{ statMeta(s) }}</span>
+          </button>
         </section>
 
         <section v-else-if="listOpen" class="panel card list-panel">
@@ -491,6 +569,8 @@ ion-title { font-weight: 800; font-size: 20px; }
   font-size: 15px; font-weight: 800; font-family: var(--ion-font-family);
   opacity: 0.92;
 }
+/* 묶음 핀: 여러 곳을 합친 원. 바깥에 옅은 테를 하나 더 둘러 낱개 핀과 구분한다. */
+.eat-pin.bundle span { opacity: 1; box-shadow: 0 0 0 4px color-mix(in srgb, var(--pin-color) 35%, transparent), 0 2px 6px rgba(0, 0, 0, 0.35); }
 .eat-pin.on span { opacity: 1; outline: 3px solid var(--pin-color, var(--ion-color-primary)); outline-offset: 2px; }
 /* 먹자 핀: 기록 핀(동그라미)과 헷갈리지 않게 둥근 네모. */
 .wish-pin { width: 100%; height: 100%; display: grid; place-items: center; cursor: pointer; }

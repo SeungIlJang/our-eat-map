@@ -1,0 +1,49 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { instantPicks, slotOf } from '../src/lib/instantPick.ts'
+
+const now = new Date(2026, 11, 11, 12, 30) // 금요일 점심
+const place = (id, name) => ({ id, source: 'custom', type: 'restaurant', name, address: null, lat: 37.5, lng: 127 })
+const eat = (id, p, daysAgo, hour, extra = {}) => {
+  const d = new Date(now); d.setDate(d.getDate() - daysAgo); d.setHours(hour, 0, 0, 0)
+  return { id, groupId: 'g1', userId: 1, place: p, eatenAt: d.toISOString(), rating: null, memo: null, menus: [], source: 'manual', ...extra }
+}
+const wish = (id, kind, extra = {}) => ({ id, groupId: 'g1', userId: 1, kind, title: id, placeName: null, memo: null, months: [], doneAt: null, createdAt: now.toISOString(), ...extra })
+const fixed = () => 0 // 섞지 않고 점수 순서 그대로
+
+test('시간대: 아침·점심·저녁·그 밖', () => {
+  assert.deepEqual([7, 12, 19, 2].map((h) => slotOf(new Date(2026, 0, 1, h))), ['morning', 'lunch', 'dinner', 'other'])
+})
+
+test('바로 추천: 지금 시간대에 자주 간 곳이 앞에 온다', () => {
+  const A = place('a', '점심집'), B = place('b', '저녁집')
+  const eats = [eat('1', A, 5, 12), eat('2', A, 9, 12), eat('3', B, 6, 19), eat('4', B, 10, 19)]
+  const out = instantPicks(eats, [], now, fixed)
+  assert.equal(out[0].title, '점심집')
+  assert.equal(out[0].reason, '점심에 자주 간 곳이에요')
+  assert.equal(out[1].title, '저녁집')
+})
+
+test('바로 추천: 어제·오늘 간 곳과 별점이 낮은 곳은 뺀다', () => {
+  const A = place('a', '어제간집'), B = place('b', '별로인집'), C = place('c', '괜찮은집')
+  const eats = [eat('1', A, 1, 12), eat('2', B, 20, 12, { rating: 2 }), eat('3', C, 20, 12, { rating: 4 })]
+  assert.deepEqual(instantPicks(eats, [], now, fixed).map((p) => p.title), ['괜찮은집'])
+})
+
+test('바로 추천: 가게 설명에 많이 먹은 메뉴·횟수·마지막 날', () => {
+  const A = place('a', '국밥집')
+  const out = instantPicks([eat('1', A, 3, 12, { menus: ['돼지국밥'] }), eat('2', A, 8, 12, { menus: ['돼지국밥'] })], [], now, fixed)
+  assert.equal(out[0].menu, '돼지국밥')
+  assert.equal(out[0].sub, '돼지국밥 · 2번 · 마지막 3일 전')
+})
+
+test('바로 추천: 안 먹은 담에먹자와 지금이 철인 시즌먹자가 들어간다', () => {
+  const wishes = [wish('곱창', 'later'), wish('방어', 'season', { months: [12, 1] }), wish('전어', 'season', { months: [9, 10] }), wish('먹은것', 'later', { doneAt: now.toISOString() })]
+  const out = instantPicks([], wishes, now, fixed)
+  assert.deepEqual(out.map((p) => p.title), ['방어', '곱창'])
+  assert.equal(out[1].reason, '담에먹자에 올려 둔 거예요')
+})
+
+test('바로 추천: 아무것도 없으면 빈 목록', () => {
+  assert.deepEqual(instantPicks([], [], now, fixed), [])
+})

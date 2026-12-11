@@ -1,0 +1,107 @@
+<script setup lang="ts">
+// 바로 추천: 홈의 "지금 뭐 먹지?" 버튼. 누르는 즉시 지금 먹을 만한 것을 하나 골라 보여 주고,
+// "다른 추천"으로 넘겨 볼 수 있다. 지금 보기 범위(전체 또는 그룹 하나)의 기록과 먹자 목록에서 고른다.
+import { computed, ref } from 'vue'
+import { IonButton, IonIcon, IonModal } from '@ionic/vue'
+import { refreshOutline, sparklesOutline } from 'ionicons/icons'
+import { instantPicks, type InstantPick } from '@/lib/instantPick'
+import { recordAgain, showOnMap } from '@/services/recordSheet'
+import { useScope } from '@/services/scope'
+import { markEaten, useScopedWishes } from '@/services/wishActions'
+import { useGroupsStore } from '@/stores/groups'
+
+const { group, scopedEats } = useScope()
+const wishes = useScopedWishes()
+const groups = useGroupsStore()
+
+const open = ref(false)
+const picks = ref<InstantPick[]>([])
+const index = ref(0)
+const pick = computed<InstantPick | null>(() => picks.value[index.value] ?? null)
+const groupName = computed(() => (!group.value && groups.multiple && pick.value ? groups.nameOf(pick.value.groupId) : ''))
+
+function start() {
+  picks.value = instantPicks(scopedEats.value, wishes.value, new Date())
+  index.value = 0
+  open.value = true
+}
+/** 다른 추천: 다음 후보로. 끝까지 봤으면 다시 골라 처음부터. */
+function next() {
+  if (index.value + 1 < picks.value.length) { index.value += 1; return }
+  const seen = pick.value?.key
+  const again = instantPicks(scopedEats.value, wishes.value, new Date())
+  // 방금 본 것이 바로 또 나오지 않게 뒤로 보낸다.
+  picks.value = again.length > 1 && again[0].key === seen ? [...again.slice(1), again[0]] : again
+  index.value = 0
+}
+/** 먹었어요: 가게면 지금 시각으로 기록, 먹자 목록이면 먹은 것으로 표시(알림에서 이어서 기록·취소). */
+function ate() {
+  const p = pick.value
+  if (!p) return
+  open.value = false
+  if (p.wish) markEaten(p.wish)
+  else if (p.place) recordAgain(p.place, p.menu ? [p.menu] : [], p.groupId)
+}
+function toMap() {
+  const p = pick.value
+  if (!p?.place) return
+  open.value = false
+  showOnMap(p.place.id)
+}
+</script>
+
+<template>
+  <button class="instant" @click="start">
+    <ion-icon :icon="sparklesOutline" aria-hidden="true" />
+    <span class="grow"><strong>지금 뭐 먹지?</strong><span class="muted">누르면 바로 하나 골라 드려요</span></span>
+    <span class="go">바로 추천</span>
+  </button>
+
+  <ion-modal :is-open="open" :initial-breakpoint="1" :breakpoints="[0, 1]" class="auto-height" @did-dismiss="open = false">
+    <div class="ion-padding sheet" aria-live="polite">
+      <h2>지금 뭐 먹지?</h2>
+      <template v-if="pick">
+        <div class="pick">
+          <span v-if="groupName" class="badge">{{ groupName }}</span>
+          <strong class="title">{{ pick.title }}</strong>
+          <span class="reason">{{ pick.reason }}</span>
+          <span v-if="pick.sub" class="muted">{{ pick.sub }}</span>
+        </div>
+        <ion-button expand="block" size="large" @click="ate">먹었어요</ion-button>
+        <div class="row">
+          <ion-button v-if="picks.length > 1" fill="outline" @click="next"><ion-icon slot="start" :icon="refreshOutline" />다른 추천</ion-button>
+          <ion-button v-if="pick.place && pick.place.lat !== null" fill="outline" @click="toMap">지도에서 보기</ion-button>
+        </div>
+        <p class="muted small">{{ index + 1 }} / {{ picks.length }} · 기록과 먹자 목록에서 골랐어요</p>
+      </template>
+      <template v-else>
+        <p class="muted">아직 골라 드릴 만한 곳이 없어요. 어제·오늘 간 곳은 빼고 골라요. 기록이 쌓이거나 담에먹자에 올려 두면 여기서 골라 드릴게요.</p>
+      </template>
+      <ion-button expand="block" fill="clear" color="medium" @click="open = false">닫기</ion-button>
+    </div>
+  </ion-modal>
+</template>
+
+<style scoped>
+.instant { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 60px; margin-top: 14px; padding: 10px 14px; border: 1px solid var(--ion-color-primary); border-radius: 16px; background: var(--app-card); color: inherit; font: inherit; text-align: left; }
+.instant:active { background: var(--app-accent-soft); }
+.instant ion-icon { flex: none; font-size: 26px; color: var(--ion-color-primary); }
+.instant .grow { flex: 1; min-width: 0; display: grid; }
+.instant strong { font-size: 17px; }
+.instant .muted { font-size: 14px; }
+.instant .go { flex: none; padding: 8px 14px; border-radius: 20px; background: var(--ion-color-primary); color: var(--ion-color-primary-contrast); font-size: 15px; font-weight: 700; }
+
+ion-modal.auto-height { --height: auto; }
+.sheet { display: grid; gap: 12px; padding-bottom: calc(16px + env(safe-area-inset-bottom)); }
+.sheet h2 { font-size: 16px; font-weight: 700; margin: 6px 0 0; color: var(--app-accent-text); }
+.sheet p { margin: 0; }
+.sheet ion-button { margin: 0; }
+.pick { display: grid; gap: 4px; padding: 16px; border-radius: 16px; background: var(--app-accent-soft); }
+.badge { justify-self: start; padding: 1px 8px; border-radius: 10px; background: var(--app-card); color: var(--app-accent-text); font-size: 12px; font-weight: 700; }
+.title { font-size: 26px; font-weight: 800; line-height: 1.25; overflow-wrap: anywhere; }
+.reason { font-size: 16px; font-weight: 700; color: var(--app-accent-text); }
+.pick .muted { font-size: 15px; }
+.row { display: flex; gap: 8px; }
+.row ion-button { flex: 1; min-height: 48px; }
+.small { font-size: 13px; text-align: center; }
+</style>

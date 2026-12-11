@@ -22,6 +22,7 @@ import { locationIntro, openRecord, openRecordWith, recordAgain, showPlaceRecord
 import { useEatsStore } from '@/stores/eats'
 import ScopeChips from '@/components/ScopeChips.vue'
 import WishHome from '@/components/WishHome.vue'
+import InstantPick from '@/components/InstantPick.vue'
 import CoachTip from '@/components/CoachTip.vue'
 import { useWishesStore } from '@/stores/wishes'
 import { useScope } from '@/services/scope'
@@ -166,6 +167,9 @@ const rating = (value: number | null) => (value === null ? null : value.toFixed(
         </div>
 
         <template v-else>
+          <!-- 바로 추천: 누르면 즉시 하나 골라 준다(오늘의 추천과 달리 조건을 기다리지 않는다). -->
+          <InstantPick />
+
           <!-- 오늘의 추천: 음식 관련 날 · 요일 습관 · 너무 자주 먹은 메뉴. 건넬 말이 없으면 보이지 않는다. -->
           <section v-if="tips.length" class="card tips" aria-label="오늘의 추천">
             <h2>오늘의 추천</h2>
