@@ -68,5 +68,7 @@ export function traceHeader(version: string): string {
   const ua = typeof navigator === 'undefined' ? '' : navigator.userAgent
   const chrome = /Chrome\/([\d.]+)/.exec(ua)?.[1] ?? '알 수 없음'
   const android = /Android ([\d.]+)/.exec(ua)?.[1] ?? '알 수 없음'
+  const ios = /(?:iPhone|iPad|CPU) OS ([\d_]+)/.exec(ua)?.[1]?.replace(/_/g, '.')
+  if (ios) return `버전 ${version} · iOS ${ios}`
   return `버전 ${version} · 웹뷰(크롬) ${chrome} · 안드로이드 ${android}`
 }

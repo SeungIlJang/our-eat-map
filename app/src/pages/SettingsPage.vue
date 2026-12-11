@@ -13,7 +13,7 @@ import { versionLabel } from '@/lib/liveUpdate'
 import { useAuthStore } from '@/stores/auth'
 import { useEatsStore } from '@/stores/eats'
 import { useWishesStore } from '@/stores/wishes'
-import { canNotify, seasonNotifyChoice, turnOffSeasonNotify, turnOnSeasonNotify } from '@/services/seasonNotify'
+import { NOTIFY_DENIED_HELP, canNotify, seasonNotifyChoice, turnOffSeasonNotify, turnOnSeasonNotify } from '@/services/seasonNotify'
 
 const router = useRouter()
 const auth = useAuthStore()
@@ -21,7 +21,7 @@ const store = useEatsStore()
 
 async function enableNotify() {
   const result = await turnOnSeasonNotify(useWishesStore().wishes)
-  if (result === 'denied') void notifyError('알림 권한이 꺼져 있어요. 폰 설정 → 앱 → 모두의 먹지도 → 알림에서 허용해 주세요.')
+  if (result === 'denied') void notifyError(NOTIFY_DENIED_HELP)
 }
 
 const syncText = computed(() => {
@@ -115,8 +115,6 @@ async function deleteAccount() {
           <div class="muted">{{ versionLabel(APP_VERSION, BUILD_ID) }}</div>
           <div v-if="pendingUpdate" class="muted">새 버전 {{ pendingUpdate }}을 받아 두었어요. 앱을 다시 켜면 적용됩니다.</div>
         </div>
-
-        <div class="card muted">자동 체류 감지(한 곳에 오래 머물면 알림)는 다음 단계에 추가됩니다.</div>
 
         <ion-button expand="block" fill="outline" color="medium" @click="logout">로그아웃</ion-button>
         <ion-button expand="block" fill="clear" color="danger" @click="deleteAccount">계정 삭제</ion-button>

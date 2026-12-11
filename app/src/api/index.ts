@@ -52,6 +52,7 @@ const idEntries = (ids: PlaceIdsParam) => Object.entries(ids).filter((e): e is [
 const at = (pos?: LatLng | null) => (pos ? `&lat=${pos.lat}&lng=${pos.lng}` : '')
 
 export const api = {
+  appleLogin: (payload: { identityToken: string; authorizationCode: string | null; nonce: string; name: string | null }) => request<{ token: string }>('POST', '/auth/apple', payload),
   devLogin: (name: string) => request<{ token: string }>('POST', '/auth/dev-login', { name }),
   me: () => request<User>('GET', '/users/me'),
   deleteAccount: () => request<null>('DELETE', '/users/me'),

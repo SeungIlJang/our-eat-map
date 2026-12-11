@@ -1,7 +1,7 @@
-// 소셜 로그인(구글·카카오) 흐름.
+// 소셜 로그인(구글·카카오) 흐름. 아이폰 앱의 Apple 로그인은 브라우저를 거치지 않으며 services/appleAuth.ts 에 있다.
 //
 // 구글은 임베디드 WebView 에서의 OAuth 를 차단한다(disallowed_useragent).
-// 그래서 네이티브에서는 시스템 브라우저(Custom Tabs)로 열고,
+// 그래서 네이티브에서는 시스템 브라우저(안드로이드 Custom Tabs, 아이폰 Safari 창)로 열고,
 // 서버가 발급한 토큰을 딥링크로 돌려받는다.
 //
 //   Browser.open(/auth/<provider>/start)
@@ -14,11 +14,13 @@ import { API_BASE_URL } from '@/api/client'
 import { callbackParams } from '@/lib/authCallback'
 import { maskUrl, trace } from '@/services/loginTrace'
 
-export type SocialProvider = 'google' | 'kakao'
+export type SocialProvider = 'google' | 'kakao' | 'apple'
+const isProvider = (value: unknown): value is SocialProvider => value === 'google' || value === 'kakao' || value === 'apple'
 
 export const PROVIDER_LABEL: Record<SocialProvider, string> = {
   google: 'Google',
   kakao: '카카오',
+  apple: 'Apple',
 }
 
 const ERROR_MESSAGE: Record<string, string> = {
@@ -72,7 +74,7 @@ const LAST_PROVIDER_KEY = 'oem_last_provider'
 
 export function getLastProvider(): SocialProvider | null {
   const value = localStorage.getItem(LAST_PROVIDER_KEY)
-  return value === 'google' || value === 'kakao' ? value : null
+  return isProvider(value) ? value : null
 }
 
 export function forgetLastProvider(): void {
@@ -86,7 +88,7 @@ export function forgetLastProvider(): void {
 export function markLoginSucceeded(): void {
   try {
     const pending = JSON.parse(localStorage.getItem(LOGIN_STATE_KEY) || 'null')
-    if (pending?.provider === 'google' || pending?.provider === 'kakao') {
+    if (isProvider(pending?.provider)) {
       localStorage.setItem(LAST_PROVIDER_KEY, pending.provider)
     }
   } catch {
@@ -162,6 +164,19 @@ export function readCallbackUrl(url: string): string {
  * 웹에서는 현재 탭이 제공자로 이동하므로 이 함수는 끝나지 않는다(복귀 시 재진입).
  */
 export async function signInWith(provider: SocialProvider): Promise<string> {
+  if (provider === 'apple') {
+    const { AppleLoginCancelled, AppleLoginFailed, signInWithApple } = await import('@/services/appleAuth')
+    // 성공하면 markLoginSucceeded() 가 "최근 사용"으로 기억하도록 구글·카카오와 같은 자리에 적어 둔다.
+    localStorage.setItem(LOGIN_STATE_KEY, JSON.stringify({ state: '', provider, expiresAt: Date.now() + 600_000 }))
+    try {
+      return await signInWithApple()
+    } catch (error) {
+      localStorage.removeItem(LOGIN_STATE_KEY)
+      if (error instanceof AppleLoginCancelled) throw new SocialAuthError('ACCESS_DENIED')
+      if (error instanceof AppleLoginFailed) throw new SocialAuthError(error.code)
+      throw error
+    }
+  }
   if (!Capacitor.isNativePlatform()) {
     window.location.href = startUrl(provider)
     // 페이지를 떠나므로 resolve 되지 않는다.

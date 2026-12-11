@@ -9,6 +9,8 @@ import { normalizeInviteCode } from './groups.ts'
 const APP_SCHEME = 'com.oureatmap.app'
 // 앱을 받는 곳. 지금은 내부 테스트 중이라 테스터 참여 링크다. 스토어에 공개하면 스토어 주소로 바꾼다.
 const INSTALL_URL = 'https://play.google.com/apps/internaltest/4701002937105432724'
+// 아이폰·아이패드에서 열면 App Store 로 보낸다(App Store Connect 앱 ID 6845892144. 출시 전에는 "찾을 수 없음"으로 나온다).
+const IOS_INSTALL_URL = 'https://apps.apple.com/app/id6845892144'
 
 export const invitePage = (code: string) => {
   const pretty = `${code.slice(0, 4)}-${code.slice(4)}`
@@ -42,13 +44,15 @@ export const invitePage = (code: string) => {
   <div style="font-size:44px" aria-hidden="true">🍽️</div>
   <h1>모두의 먹지도 그룹 초대</h1>
   <p>앱을 설치한 뒤 <strong>이 페이지로 돌아와</strong> ②번을 눌러야 그룹에 들어갑니다.</p>
-  <a class="button line" href="${INSTALL_URL}">① 앱 설치하기</a>
+  <a class="button line" id="install" href="${INSTALL_URL}">① 앱 설치하기</a>
   <a class="button" id="open" href="${APP_SCHEME}://join?code=${code}">② 그룹에 참여하기</a>
   <div class="code" aria-label="초대 코드">${pretty}</div>
   <small>②번이 안 되면 앱의 그룹 탭 → “코드로 참여”에 이 코드를 넣어 주세요.</small>
 </main>
 <script>
   if (/Android/i.test(navigator.userAgent)) document.getElementById('open').href = ${JSON.stringify(intentLink)};
+  // 아이패드는 Mac 으로 자기를 소개하기도 해서 터치 여부로 가린다.
+  if (/iPhone|iPad|iPod/i.test(navigator.userAgent) || (/Macintosh/i.test(navigator.userAgent) && navigator.maxTouchPoints > 1)) document.getElementById('install').href = ${JSON.stringify(IOS_INSTALL_URL)};
 </script>
 </body>
 </html>`

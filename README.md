@@ -2,7 +2,7 @@
 
 밖에서 먹은 것을 기록하고, 어디를 몇 번 갔는지 랭킹과 지도로 보여 주는 앱.
 
-- `app/` — Ionic Vue 8 + Capacitor 8 + Pinia (Android 우선)
+- `app/` — Ionic Vue 8 + Capacitor 8 + Pinia (Android 우선, iOS 는 `app/ios`)
 - `worker/` — Cloudflare Worker(Hono) + D1, 자체 JWT, 구글·카카오 소셜 로그인
 
 ## 로컬 실행
@@ -140,3 +140,12 @@ npm run dev                        # http://localhost:5173 → "개발용 로그
   새 화면 묶음이 새 네이티브를 요구하면 `--min-native=<versionCode>` 로 예전 설치본이 받지 않게 한다.
 - `worker/public/ota/` 는 git 에 올리지 않는다. 다른 PC 에서 서버를 배포하면 묶음이 빠지므로 그 PC 에서 먼저 묶음을 만든다.
 - OTA 는 이 플러그인이 들어간 AAB 를 설치한 폰부터 동작한다.
+
+## iOS (App Store)
+
+- 프로젝트는 `app/ios` 에 있고 git 에 올린다(Swift Package Manager). 화면을 고친 뒤 `cd app && npm run cap:sync:ios`.
+- 아이폰 앱에만 있는 것: Apple 로그인(`app/src/services/appleAuth.ts`, 서버 `POST /api/v1/auth/apple`). 아이폰 앱에는 OTA 가 없다.
+- 새 Capacitor 플러그인을 넣으면 `app/capacitor.config.ts` 의 `ios.includePlugins` 에도 적는다.
+- 아이콘·시작 화면: `cd app && node scripts/make-ios-assets.mjs`.
+- 서버에 필요한 값: `APPLE_CLIENT_ID`(vars, Bundle ID), 계정 삭제 때 Apple 연결을 끊으려면 secret `APPLE_TEAM_ID`, `APPLE_KEY_ID`, `APPLE_PRIVATE_KEY`.
+- 출시 진행 상황과 남은 일: `docs/APP_STORE_RELEASE.md`, 스토어 문구: `docs/APP_STORE_LISTING.md`.
