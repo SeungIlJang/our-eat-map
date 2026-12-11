@@ -9,6 +9,7 @@ const scoped = useScopedWishes()
 const now = new Date()
 const inSeason = computed(() => seasonList(scoped.value, now).filter((v) => v.inSeason && !v.done).slice(0, 3))
 const later = computed(() => laterList(scoped.value).open)
+const showLater = () => localStorage.setItem('oem_wish_tab', 'later')
 </script>
 
 <template>
@@ -22,7 +23,8 @@ const later = computed(() => laterList(scoped.value).open)
         </li>
       </ul>
     </template>
-    <router-link v-if="later.length" class="later" to="/tabs/wish">
+    <!-- 먹자 탭은 마지막에 본 쪽(담에먹자/시즌먹자)을 기억하므로, 여기서 갈 때는 담에먹자로 맞춘다. -->
+    <router-link v-if="later.length" class="later" to="/tabs/wish" @click="showLater">
       <span class="grow"><strong>담에먹자 {{ later.length }}개</strong><span class="muted names">{{ later.slice(0, 3).map((w) => w.title).join(' · ') }}</span></span>
       <span aria-hidden="true">›</span>
     </router-link>

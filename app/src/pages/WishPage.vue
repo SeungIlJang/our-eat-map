@@ -208,7 +208,7 @@ function removeEditing() {
               <li v-for="w in later.open" :key="w.id" class="card item">
                 <button class="plain-button body" :aria-label="`${w.title} 고치기`" @click="openEdit(w)">
                   <span class="name">{{ w.title }}</span>
-                  <span class="meta"><span v-for="m in meta(w)" :key="m">{{ m }}</span><span>{{ relativeDay(w.createdAt, now) }}</span></span>
+                  <span class="meta"><span v-for="m in meta(w)" :key="m">{{ m }}</span><span>{{ relativeDay(w.createdAt, now) }} 올림</span></span>
                   <span v-if="w.memo" class="memo">{{ w.memo }}</span>
                 </button>
                 <button class="eat" :aria-label="`${w.title} 먹었어요`" @click="markEaten(w)">먹었<br />어요</button>
