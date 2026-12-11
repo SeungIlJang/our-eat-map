@@ -18,7 +18,7 @@ import CardImportSheet from '@/components/CardImportSheet.vue'
 import TipPrefsSheet from '@/components/TipPrefsSheet.vue'
 import { tipPrefLabel } from '@/lib/tipPrefs'
 import { tipPrefOf } from '@/services/tipPrefs'
-import { bulbOutline } from 'ionicons/icons'
+import { bulbOutline, eyeOutline } from 'ionicons/icons'
 import CoachTip from '@/components/CoachTip.vue'
 
 // 처음 만들어 주는 그룹 세 개의 쓰임새. 이름을 바꾸지 않은 동안만 보여 준다.
@@ -144,11 +144,24 @@ async function more(g: Group) {
     buttons: [
       { text: '이름 바꾸기', handler: () => openSheet('rename', g) },
       { text: '초대 코드 새로 만들기', handler: () => void renew(g) },
-      { text: '그룹 나가기', role: 'destructive', handler: () => void confirmLeave(g) },
+      g.hidden ? { text: '다시 보이기', handler: () => void setHidden(g, false) } : { text: '숨기기', handler: () => void setHidden(g, true) },
+      // 나 혼자인 그룹은 나가면 지워지므로 "그룹 삭제", 여럿이면 "그룹 나가기".
+      { text: g.members.length <= 1 ? '그룹 삭제' : '그룹 나가기', role: 'destructive', handler: () => void confirmLeave(g) },
       { text: '닫기', role: 'cancel' },
     ],
   })
   await actions.present()
+}
+
+/** 그룹을 내 화면에서 숨기거나 다시 보이게 한다. 나에게만 적용되고 그룹과 기록은 그대로다. */
+async function setHidden(g: Group, hidden: boolean) {
+  if (hidden && groups.visible.length <= 1) return void notifyError('보이는 그룹이 하나는 있어야 해요.')
+  try {
+    await groups.setHidden(g.id, hidden)
+    void notifyInfo(hidden ? `${g.name} 그룹을 숨겼어요. 그룹 탭에서 다시 보이게 할 수 있어요.` : `${g.name} 그룹이 다시 보여요`)
+  } catch (error) {
+    void notifyError(error instanceof Error ? error.message : '저장하지 못했습니다. 연결을 확인하고 다시 해 주세요.')
+  }
 }
 
 async function renew(g: Group) {
@@ -169,11 +182,11 @@ async function renew(g: Group) {
 async function confirmLeave(g: Group) {
   const last = g.members.length <= 1
   const alert = await alertController.create({
-    header: `${g.name}에서 나갈까요?`,
+    header: last ? `${g.name} 그룹을 삭제할까요?` : `${g.name}에서 나갈까요?`,
     message: last
-      ? '구성원이 나뿐이라, 나가면 이 그룹과 그 기록이 모두 지워집니다. 되돌릴 수 없습니다.'
+      ? '이 그룹과 그 기록, 먹자 목록이 모두 지워집니다. 되돌릴 수 없습니다.'
       : '나가면 이 그룹의 기록이 내 화면에서 사라집니다. 기록은 그룹에 남고, 다시 초대받으면 볼 수 있습니다.',
-    buttons: [{ text: '취소', role: 'cancel' }, { text: last ? '지우고 나가기' : '나가기', role: 'destructive' }],
+    buttons: [{ text: '취소', role: 'cancel' }, { text: last ? '삭제' : '나가기', role: 'destructive' }],
   })
   await alert.present()
   if ((await alert.onDidDismiss()).role !== 'destructive') return
@@ -181,9 +194,9 @@ async function confirmLeave(g: Group) {
     await groups.leave(g.id)
     if (filters.scope === g.id) filters.scope = 'all'
     void eats.sync(); void useWishesStore().sync()
-    void notifyInfo(`${g.name}에서 나왔어요`)
+    void notifyInfo(last ? `${g.name} 그룹을 삭제했어요` : `${g.name}에서 나왔어요`)
   } catch (error) {
-    void notifyError(error instanceof Error ? error.message : '나가지 못했습니다.')
+    void notifyError(error instanceof Error ? error.message : last ? '삭제하지 못했습니다.' : '나가지 못했습니다.')
   }
 }
 
@@ -213,19 +226,25 @@ async function refresh(event: CustomEvent) {
         </template>
 
         <CoachTip id="groups-invite"><strong>초대하기</strong>로 링크를 보내면 그 그룹에 같이 기록하고 같이 볼 수 있어요.</CoachTip>
-        <p v-if="groups.multiple" class="muted tip">왼쪽 손잡이(≡)를 누른 채 위아래로 끌면 순서가 바뀝니다.</p>
+        <p v-if="groups.groups.length > 1" class="muted tip">왼쪽 손잡이(≡)를 누른 채 위아래로 끌면 순서가 바뀝니다.</p>
         <!-- 이 순서가 홈·지도·기록의 그룹 칩과 기록할 때의 그룹 선택에도 쓰인다. -->
-        <ion-reorder-group :disabled="!groups.multiple" @ion-item-reorder="reorder">
-          <div v-for="g in groups.groups" :key="g.id" class="card group">
+        <ion-reorder-group :disabled="groups.groups.length < 2" @ion-item-reorder="reorder">
+          <div v-for="g in groups.groups" :key="g.id" class="card group" :class="{ off: g.hidden }">
             <div class="head">
-              <ion-reorder v-if="groups.multiple" class="handle" :aria-label="`${g.name} 순서 옮기기`"><ion-icon :icon="reorderThreeOutline" /></ion-reorder>
+              <ion-reorder v-if="groups.groups.length > 1" class="handle" :aria-label="`${g.name} 순서 옮기기`"><ion-icon :icon="reorderThreeOutline" /></ion-reorder>
               <div class="grow">
-                <h2>{{ g.name }}</h2>
+                <h2>{{ g.name }}<span v-if="g.hidden" class="off-badge">숨김</span></h2>
                 <p class="muted">{{ g.members.length > 1 ? `${g.members.length}명 · ${memberNames(g)}` : STARTER_HINT[g.name] ?? '나 혼자 쓰는 그룹' }}</p>
                 <p class="muted">{{ summaryText(g) }}</p>
               </div>
               <button class="plain-button icon-button" :aria-label="`${g.name} 더 보기`" @click="more(g)"><ion-icon :icon="ellipsisHorizontal" /></button>
             </div>
+            <!-- 숨긴 그룹: 홈·지도·기록·먹자·추천과 기록할 때의 그룹 선택에 나오지 않는다. 여기서 다시 보이게 한다. -->
+            <template v-if="g.hidden">
+              <p class="muted off-note">홈·지도·기록·먹자에 나오지 않아요. 기록은 그대로 있어요.</p>
+              <ion-button expand="block" fill="outline" class="show-again" @click="setHidden(g, false)"><ion-icon slot="start" :icon="eyeOutline" />다시 보이기</ion-button>
+            </template>
+            <template v-else>
             <div class="actions">
               <ion-button @click="openSheet('invite', g)"><ion-icon slot="start" :icon="personAddOutline" />초대하기</ion-button>
               <ion-button fill="outline" @click="view(g)">기록 보기</ion-button>
@@ -234,6 +253,7 @@ async function refresh(event: CustomEvent) {
             <ion-button class="upload" expand="block" fill="clear" @click="importGroup = g"><img slot="start" class="sheet-icon" :src="sheetFile" alt="" />카드기록업로드</ion-button>
             <!-- 이 그룹의 추천을 받을지, 언제 받을지(예: 직장 그룹은 평일 점심에만). -->
             <ion-button class="upload tip-pref" expand="block" fill="clear" @click="tipGroup = g"><ion-icon slot="start" :icon="bulbOutline" />추천 설정 · {{ tipPrefLabel(tipPrefOf(g.id)) }}</ion-button>
+            </template>
           </div>
         </ion-reorder-group>
       </div>
@@ -297,6 +317,12 @@ ion-title { font-weight: 800; font-size: 20px; }
 ul { list-style: none; padding: 0; margin: 0; display: grid; gap: 10px; }
 .group { display: grid; gap: 12px; }
 .group + .group { margin-top: 10px; }
+/* 숨긴 그룹은 흐리게, 이름 옆에 "숨김" 표시. */
+.group.off { background: transparent; border: 1px dashed var(--app-border); box-shadow: none; }
+.group.off h2 { color: var(--app-muted); }
+.off-badge { margin-left: 8px; padding: 2px 8px; border-radius: 10px; background: var(--app-border); color: var(--app-muted); font-size: 13px; font-weight: 600; vertical-align: 2px; }
+.off-note { margin: 0; }
+.show-again { margin: 0; min-height: 48px; }
 .head { display: flex; align-items: flex-start; gap: 8px; }
 .head h2 { font-size: 19px; font-weight: 700; margin: 0 0 2px; }
 .head p { margin: 0; }

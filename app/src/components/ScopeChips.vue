@@ -9,8 +9,8 @@ const groups = useGroupsStore()
 
 <template>
   <div v-if="groups.multiple" class="chips scope-chips" role="group" aria-label="보기 범위">
-    <button class="chip" :class="{ on: filters.scope === 'all' || !groups.byId.has(filters.scope) }" :aria-pressed="filters.scope === 'all'" @click="filters.scope = 'all'">전체</button>
-    <button v-for="g in groups.groups" :key="g.id" class="chip" :class="{ on: filters.scope === g.id }" :aria-pressed="filters.scope === g.id" @click="filters.scope = g.id">
+    <button class="chip" :class="{ on: filters.scope === 'all' || !groups.shown(filters.scope) }" :aria-pressed="filters.scope === 'all'" @click="filters.scope = 'all'">전체</button>
+    <button v-for="g in groups.visible" :key="g.id" class="chip" :class="{ on: filters.scope === g.id }" :aria-pressed="filters.scope === g.id" @click="filters.scope = g.id">
       {{ g.name }}<span v-if="g.members.length > 1" class="count">{{ g.members.length }}명</span>
     </button>
   </div>

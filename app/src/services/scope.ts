@@ -1,4 +1,4 @@
-// 보기 범위: "전체"(내가 속한 모든 그룹의 기록을 합친 것) 또는 그룹 하나.
+// 보기 범위: "전체"(내가 속한 그룹 가운데 숨기지 않은 그룹의 기록을 합친 것) 또는 그룹 하나.
 // 홈·지도·기록 탭이 같은 범위를 함께 쓴다.
 import { computed } from 'vue'
 import { useEatsStore } from '@/stores/eats'
@@ -10,9 +10,12 @@ export function useScope() {
   const filters = useFiltersStore()
   const groups = useGroupsStore()
 
-  /** 지금 보고 있는 그룹. 전체 보기이거나, 고른 그룹에서 나갔으면 null. */
-  const group = computed(() => (filters.scope === 'all' ? null : groups.byId.get(filters.scope) ?? null))
-  const scopedEats = computed(() => (group.value ? eats.eats.filter((e) => e.groupId === group.value!.id) : eats.eats))
+  /** 지금 보고 있는 그룹. 전체 보기이거나, 고른 그룹에서 나갔거나 그 그룹을 숨겼으면 null. */
+  const group = computed(() => (groups.shown(filters.scope) ? groups.byId.get(filters.scope) ?? null : null))
+  const scopedEats = computed(() => {
+    if (group.value) return eats.eats.filter((e) => e.groupId === group.value!.id)
+    return groups.hiddenIds.size ? eats.eats.filter((e) => !groups.hiddenIds.has(e.groupId)) : eats.eats
+  })
 
   return { group, scopedEats }
 }
@@ -22,8 +25,8 @@ export function groupForPlace(placeId: string): string {
   const eats = useEatsStore()
   const filters = useFiltersStore()
   const groups = useGroupsStore()
-  if (filters.scope !== 'all' && groups.byId.has(filters.scope)) return filters.scope
-  const last = [...eats.eats].filter((e) => e.place.id === placeId && groups.byId.has(e.groupId))
+  if (groups.shown(filters.scope)) return filters.scope
+  const last = [...eats.eats].filter((e) => e.place.id === placeId && groups.shown(e.groupId))
     .sort((a, b) => Date.parse(b.eatenAt) - Date.parse(a.eatenAt))[0]
   return last?.groupId ?? groups.defaultGroupId
 }

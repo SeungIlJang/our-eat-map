@@ -96,7 +96,7 @@ export function notifyEdited(before: Eat) {
 export function recordAgain(place: Place, menus: string[] = [], inGroup?: string) {
   const store = useEatsStore()
   const user = useAuthStore().user
-  const groupId = inGroup && useGroupsStore().byId.has(inGroup) ? inGroup : groupForPlace(place.id)
+  const groupId = inGroup && useGroupsStore().shown(inGroup) ? inGroup : groupForPlace(place.id)
   useGroupsStore().use(groupId)
   const eat: Eat = { id: crypto.randomUUID(), groupId, userId: user?.id ?? 0, userName: user?.name ?? null, place, eatenAt: new Date().toISOString(), rating: null, memo: null, menus, source: 'manual' }
   store.save(eat, store.placeRef(eat))

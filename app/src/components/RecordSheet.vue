@@ -129,7 +129,7 @@ const rating = ref<number | null>(null)
 const memo = ref('')
 // 어느 그룹의 기록인지. 기본은 보고 있는 그룹, 아니면 마지막에 기록한 그룹이라 대개는 고를 필요가 없다.
 const groupId = ref('')
-const defaultGroup = () => (filters.scope !== 'all' && groups.byId.has(filters.scope) ? filters.scope : groups.defaultGroupId)
+const defaultGroup = () => (filters.scope !== 'all' && groups.shown(filters.scope) ? filters.scope : groups.defaultGroupId)
 
 const step = computed(() => (chosenPlace.value || chosenCandidate.value ? 'detail' : 'pick'))
 const editing = computed(() => recordSheet.eat)
@@ -458,7 +458,7 @@ const rowMeta = (row: Row) => [PLACE_TYPE_LABEL[row.type], formatDistance(row.di
           <div v-if="groups.multiple" class="field">
             <span class="label">그룹</span>
             <div class="chips">
-              <button v-for="g in groups.groups" :key="g.id" class="chip" :class="{ on: groupId === g.id }" :aria-pressed="groupId === g.id" @click="groupId = g.id">{{ g.name }}</button>
+              <button v-for="g in groups.visible" :key="g.id" class="chip" :class="{ on: groupId === g.id }" :aria-pressed="groupId === g.id" @click="groupId = g.id">{{ g.name }}</button>
             </div>
           </div>
           <div v-if="showName" class="field">

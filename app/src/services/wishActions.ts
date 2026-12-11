@@ -12,7 +12,10 @@ export function useScopedWishes() {
   const store = useWishesStore()
   const filters = useFiltersStore()
   const groups = useGroupsStore()
-  return computed(() => (filters.scope !== 'all' && groups.byId.has(filters.scope) ? store.wishes.filter((w) => w.groupId === filters.scope) : store.wishes))
+  // 전체 보기에서는 숨긴 그룹의 것을 뺀다.
+  return computed(() => (filters.scope !== 'all' && groups.shown(filters.scope)
+    ? store.wishes.filter((w) => w.groupId === filters.scope)
+    : groups.hiddenIds.size ? store.wishes.filter((w) => !groups.hiddenIds.has(w.groupId)) : store.wishes))
 }
 
 /** 먹었어요: 먹은 날을 지금으로 적는다. 알림에서 바로 기록으로 이어 갈 수 있다. */
@@ -30,7 +33,7 @@ export function addLater(title: string, placeName: string | null, inGroup?: stri
   const store = useWishesStore()
   const filters = useFiltersStore()
   const groups = useGroupsStore()
-  const groupId = inGroup && groups.byId.has(inGroup) ? inGroup : filters.scope !== 'all' && groups.byId.has(filters.scope) ? filters.scope : groups.defaultGroupId
+  const groupId = inGroup && groups.shown(inGroup) ? inGroup : filters.scope !== 'all' && groups.shown(filters.scope) ? filters.scope : groups.defaultGroupId
   if (store.wishes.some((w) => w.kind === 'later' && !w.doneAt && w.groupId === groupId && w.title === title)) {
     void notifyAction(`${title}, 이미 담에먹자에 있어요`, [])
     return false

@@ -23,6 +23,8 @@ export interface Group {
   inviteCode: string
   createdBy: number | null
   members: Member[]
+  /** 내 화면에서 숨긴 그룹(서버에 저장, 나에게만 적용). 그룹 탭에만 나온다. */
+  hidden?: boolean
   /** 이 그룹에서 내가 받을 추천 설정(서버에 저장). 아직 안 정했으면 null */
   tipPref?: unknown
 }

@@ -60,7 +60,7 @@ const season = computed(() => seasonList(scoped.value, now.value))
 const showDone = ref(false)
 
 /** 여러 그룹을 합쳐 볼 때만 어느 그룹 것인지 보여 준다. */
-const showGroup = computed(() => groups.multiple && (filters.scope === 'all' || !groups.byId.has(filters.scope)))
+const showGroup = computed(() => groups.multiple && (filters.scope === 'all' || !groups.shown(filters.scope)))
 const meta = (w: Wish) => [
   w.placeName,
   showGroup.value ? groups.nameOf(w.groupId) : null,
@@ -110,7 +110,7 @@ const resetSpot = () => { spotResults.value = []; spotState.value = 'idle' }
 const more = ref(false) // 장소·메모 칸을 펼쳤는지
 const titleEl = ref<HTMLInputElement | null>(null)
 
-const defaultGroup = () => (filters.scope !== 'all' && groups.byId.has(filters.scope) ? filters.scope : groups.defaultGroupId)
+const defaultGroup = () => (filters.scope !== 'all' && groups.shown(filters.scope) ? filters.scope : groups.defaultGroupId)
 
 function openNew(kind: WishKind) {
   form.value = { title: '', placeName: '', memo: '', months: kind === 'season' ? [new Date().getMonth() + 1] : [], groupId: defaultGroup(), spot: null }
@@ -294,7 +294,7 @@ function removeEditing() {
           <div v-if="groups.multiple" class="field">
             <span class="label">어느 그룹</span>
             <div class="chips wrap">
-              <button v-for="g in groups.groups" :key="g.id" type="button" class="chip" :class="{ on: form.groupId === g.id }" :aria-pressed="form.groupId === g.id" @click="form.groupId = g.id">{{ g.name }}</button>
+              <button v-for="g in groups.visible" :key="g.id" type="button" class="chip" :class="{ on: form.groupId === g.id }" :aria-pressed="form.groupId === g.id" @click="form.groupId = g.id">{{ g.name }}</button>
             </div>
           </div>
 

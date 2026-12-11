@@ -28,9 +28,14 @@ export const useGroupsStore = defineStore('groups', () => {
 
   const byId = computed(() => new Map(groups.value.map((g) => [g.id, g])))
   /** 새 기록의 기본 그룹: 마지막에 쓴 그룹, 없으면 첫 그룹. 그룹을 아직 못 받아 왔으면 ''(서버가 첫 그룹에 넣는다). */
-  const defaultGroupId = computed(() => (lastGroupId.value && byId.value.has(lastGroupId.value) ? lastGroupId.value : groups.value[0]?.id ?? ''))
-  /** 함께 쓰는 그룹이 있는지. 혼자만 쓸 때는 그룹 관련 표시를 줄인다. */
-  const multiple = computed(() => groups.value.length > 1)
+  /** 숨기지 않은 그룹. 홈·지도·기록의 그룹 칩과 기록할 때의 그룹 선택에는 이것만 나온다(숨긴 그룹은 그룹 탭에만). */
+  const visible = computed(() => groups.value.filter((g) => !g.hidden))
+  const hiddenIds = computed(() => new Set(groups.value.filter((g) => g.hidden).map((g) => g.id)))
+  /** 내가 속해 있고 숨기지 않은 그룹인가. */
+  const shown = (id: string) => byId.value.has(id) && !hiddenIds.value.has(id)
+  const defaultGroupId = computed(() => (lastGroupId.value && shown(lastGroupId.value) ? lastGroupId.value : visible.value[0]?.id ?? ''))
+  /** 보이는 그룹이 둘 이상인지. 하나만 쓸 때는 그룹 관련 표시를 줄인다. */
+  const multiple = computed(() => visible.value.length > 1)
   const nameOf = (id: string) => byId.value.get(id)?.name ?? ''
 
   function persist() {
@@ -98,10 +103,22 @@ export const useGroupsStore = defineStore('groups', () => {
     if (seq === orderSeq) { groups.value = saved; persist() }
   }
 
+  /** 그룹을 내 화면에서 숨기거나 다시 보이게 한다. 화면은 바로 바뀌고, 서버 저장에 실패하면 되돌린다. */
+  async function setHidden(id: string, hidden: boolean) {
+    const before = groups.value
+    groups.value = before.map((g) => (g.id === id ? { ...g, hidden } : g))
+    try {
+      put(await api.hideGroup(id, hidden))
+    } catch (error) {
+      groups.value = before
+      throw error
+    }
+  }
+
   async function leave(id: string) {
     groups.value = await api.leaveGroup(id)
     persist()
   }
 
-  return { groups, lastGroupId, loaded, byId, defaultGroupId, multiple, nameOf, load, reset, refresh, use, create, join, rename, renewInvite, setOrder, leave }
+  return { groups, visible, hiddenIds, shown, lastGroupId, loaded, byId, defaultGroupId, multiple, nameOf, setHidden, load, reset, refresh, use, create, join, rename, renewInvite, setOrder, leave }
 })

@@ -45,7 +45,7 @@ const visibleMenus = computed(() => (showAll.value ? menuRanks.value : menuRanks
 const groupsStore = useGroupsStore()
 const tips = computed(() => {
   const now = new Date()
-  const list = group.value ? [group.value] : groupsStore.groups
+  const list = group.value ? [group.value] : groupsStore.visible
   return recommendByGroup(list, store.eats, now, { today: todayWeather(), of: (eat) => weatherOn(eatWeatherKey(eat)) }, (id) => tipActive(tipPrefOf(id), now), 12)
     .filter((t) => !answered.value.includes(tipKey(t))).slice(0, 3)
 })

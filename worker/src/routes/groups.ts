@@ -48,7 +48,7 @@ export const myGroupIds = async (db: D1Database, userId: number): Promise<string
 const listGroups = async (db: D1Database, userId: number) => {
   await myGroupIds(db, userId)
   const [groups, members] = await Promise.all([
-    db.prepare('SELECT g.*, m.tip_pref FROM groups g JOIN group_members m ON m.group_id = g.id WHERE m.user_id = ? ORDER BY m.sort_order IS NULL, m.sort_order, m.joined_at, g.id').bind(userId).all<Row>(),
+    db.prepare('SELECT g.*, m.tip_pref, m.hidden FROM groups g JOIN group_members m ON m.group_id = g.id WHERE m.user_id = ? ORDER BY m.sort_order IS NULL, m.sort_order, m.joined_at, g.id').bind(userId).all<Row>(),
     db.prepare(`SELECT m.group_id, u.id, u.name, u.avatar_url FROM group_members m JOIN users u ON u.id = m.user_id
       WHERE m.group_id IN (SELECT group_id FROM group_members WHERE user_id = ?) ORDER BY m.joined_at, u.id`).bind(userId).all<Row>(),
   ])
@@ -57,6 +57,7 @@ const listGroups = async (db: D1Database, userId: number) => {
     name: g.name,
     inviteCode: g.invite_code,
     createdBy: g.created_by ?? null,
+    hidden: !!g.hidden, // 내 화면에서 숨겼는지(사람마다 다르다)
     tipPref: readTipPref(g.tip_pref), // 내 추천 설정(사람마다 다르다). 아직 안 정했으면 null
     members: members.results.filter((m) => m.group_id === g.id).map((m) => ({ id: m.id, name: m.name, avatarUrl: m.avatar_url ?? null })),
   }))
@@ -89,6 +90,9 @@ export function registerGroupRoutes(app: App) {
     if (!members.results.some((m) => m.user_id === userId)) {
       if (members.results.length >= MAX_MEMBERS) throw invalid(`그룹 인원은 ${MAX_MEMBERS}명까지입니다.`)
       await c.env.DB.prepare('INSERT OR IGNORE INTO group_members(group_id,user_id) VALUES(?,?)').bind(group.id, userId).run()
+    } else {
+      // 숨겨 둔 그룹의 초대 링크를 다시 눌렀으면 보이게 한다.
+      await c.env.DB.prepare('UPDATE group_members SET hidden = 0 WHERE group_id = ? AND user_id = ?').bind(group.id, userId).run()
     }
     return c.json(ok((await listGroups(c.env.DB, userId)).find((g) => g.id === group.id)))
   })
@@ -117,6 +121,24 @@ export function registerGroupRoutes(app: App) {
     await requireMember(c.env.DB, userId, id)
     const name = parseGroupName((await readBody(c)).name)
     await c.env.DB.prepare('UPDATE groups SET name = ? WHERE id = ?').bind(name, id).run()
+    return c.json(ok((await listGroups(c.env.DB, userId)).find((g) => g.id === id)))
+  })
+
+  /**
+   * 그룹을 내 화면에서 숨기거나 다시 보이게 한다. 나에게만 적용되고 그룹·기록은 그대로다.
+   * 기록할 그룹이 하나는 있어야 하므로 보이는 그룹을 모두 숨길 수는 없다.
+   */
+  app.put('/api/v1/groups/:id/hidden', async (c) => {
+    const userId = c.get('userId')
+    const id = c.req.param('id')
+    await requireMember(c.env.DB, userId, id)
+    const hidden = (await readBody(c)).hidden
+    if (typeof hidden !== 'boolean') throw invalid('숨김 값이 올바르지 않습니다.')
+    if (hidden) {
+      const left = await c.env.DB.prepare('SELECT count(*) AS n FROM group_members WHERE user_id = ? AND hidden = 0 AND group_id <> ?').bind(userId, id).first<Row>()
+      if (!(left?.n ?? 0)) throw invalid('보이는 그룹이 하나는 있어야 합니다.', 'LAST_VISIBLE_GROUP')
+    }
+    await c.env.DB.prepare('UPDATE group_members SET hidden = ? WHERE group_id = ? AND user_id = ?').bind(hidden ? 1 : 0, id, userId).run()
     return c.json(ok((await listGroups(c.env.DB, userId)).find((g) => g.id === id)))
   })
 
