@@ -20,7 +20,10 @@ export const BUILD_ID: string = __BUILD_ID__
 export const APP_VERSION: string = __APP_VERSION__
 
 const OTA_BASE = API_BASE_URL.replace(/\/api\/v\d+\/?$/, '') + '/ota'
-const isNative = () => Capacitor.isNativePlatform()
+// 아이폰 앱은 OTA 를 쓰지 않는다(첫 출시). 묶음은 안드로이드 설치본 번호(versionCode) 기준으로 내보내고 있어,
+// 같은 묶음을 아이폰이 받으면 아이폰에만 있는 화면(Apple 로그인)이 빠진 묶음으로 바뀔 수 있다. 아이폰은 스토어 업데이트로만 바뀐다.
+// (이름은 그대로 둔다. 이 파일에서 "네이티브"는 OTA 를 받는 폰 앱을 뜻한다.)
+const isNative = () => Capacitor.getPlatform() === 'android'
 // 주의: 플러그인 객체를 async 함수에서 그대로 돌려주면 안 된다. Capacitor 플러그인은 어떤 이름을 물어도 함수를 내주는 Proxy 라서
 // .then 도 있는 것처럼 보이고, await 가 그것을 Promise 로 착각해 영원히 끝나지 않는다. 모듈을 돌려주고 받는 쪽에서 꺼낸다.
 const loadPlugin = () => import('@capgo/capacitor-updater')

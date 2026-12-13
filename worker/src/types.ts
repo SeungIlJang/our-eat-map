@@ -12,6 +12,12 @@ export type Bindings = {
   GOOGLE_CLIENT_SECRET: string
   KAKAO_REST_API_KEY: string // 로그인 + 카카오 로컬 검색
   KAKAO_CLIENT_SECRET: string
+  // Apple 로그인(아이폰 앱). APPLE_CLIENT_ID 는 앱의 Bundle ID(공개 값, wrangler vars).
+  // 나머지 셋은 계정 삭제 때 Apple 쪽 연결을 끊는 데 쓴다(wrangler secret). 없으면 그 단계만 건너뛴다.
+  APPLE_CLIENT_ID?: string
+  APPLE_TEAM_ID?: string
+  APPLE_KEY_ID?: string
+  APPLE_PRIVATE_KEY?: string // .p8 파일 내용
   PUBLIC_DATA_SERVICE_KEY?: string // 공공데이터 상가정보. 없으면 그 원본만 빠진다.
   APP_REDIRECT_URI: string // com.oureatmap.app://auth
   WEB_REDIRECT_URIS?: string

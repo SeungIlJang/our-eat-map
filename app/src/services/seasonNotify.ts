@@ -16,6 +16,10 @@ export type NotifyChoice = 'on' | 'off'
 export const seasonNotifyChoice = ref<NotifyChoice | null>((['on', 'off'] as const).find((v) => v === localStorage.getItem(CHOICE_KEY)) ?? null)
 
 export const canNotify = Capacitor.isNativePlatform()
+/** 알림 권한을 거부했을 때의 안내. 설정 앱의 메뉴 이름이 아이폰과 안드로이드에서 다르다. */
+export const NOTIFY_DENIED_HELP = Capacitor.getPlatform() === 'ios'
+  ? '알림 권한이 꺼져 있어요. 설정 → 앱 → 모두의 먹지도 → 알림에서 허용해 주세요.'
+  : '알림 권한이 꺼져 있어요. 폰 설정 → 앱 → 모두의 먹지도 → 알림에서 허용해 주세요.'
 const ID_MIN = 7_000_000
 const ID_MAX = 7_999_999
 

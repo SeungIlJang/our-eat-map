@@ -2,6 +2,8 @@ import type { App, Row } from '../types.ts'
 import { appBridgeHtml } from '../lib/appBridge.ts'
 import { fail, ok, readBody } from '../lib/http.ts'
 import { b64url, makeToken } from '../lib/jwt.ts'
+import { AppleAuthError, canCallApple, exchangeAppleCode, verifyAppleIdentityToken } from '../lib/apple.ts'
+import { appleKeyConfig } from './users.ts'
 
 export function registerAuthRoutes(app: App) {
   // ──────────────────────────────────────────────────────────────
@@ -16,6 +18,8 @@ export function registerAuthRoutes(app: App) {
   // ──────────────────────────────────────────────────────────────
 
   type ProviderName = 'google' | 'kakao'
+  // 브라우저를 거치지 않는 로그인(Apple, 개발용)까지 포함한 계정 연결 종류.
+  type IdentityProvider = ProviderName | 'apple' | 'dev'
   type ProviderProfile = { providerUserId: string; name: string; email: string | null; avatarUrl: string | null }
 
   const STATE_TTL_SECONDS = 600
@@ -81,7 +85,7 @@ export function registerAuthRoutes(app: App) {
   }
 
   // 기존 식별자가 있으면 그 계정, 없으면 같은 이메일 계정에 연결, 그것도 없으면 신규 생성.
-  const resolveUser = async (c: any, provider: ProviderName, profile: ProviderProfile) => {
+  const resolveUser = async (c: any, provider: IdentityProvider, profile: ProviderProfile) => {
     const identity = await c.env.DB
       .prepare('SELECT user_id FROM auth_identities WHERE provider=? AND provider_user_id=?')
       .bind(provider, profile.providerUserId).first() as Row | null
@@ -224,13 +228,67 @@ export function registerAuthRoutes(app: App) {
     }
   })
 
+  // ──────────────────────────────────────────────────────────────
+  // Apple 로그인 (아이폰 앱)
+  //
+  // App Store 는 다른 회사의 소셜 로그인을 쓰는 앱에 Apple 로그인도 함께 넣도록 요구한다(심사 지침 4.8).
+  // 브라우저를 거치지 않는다. 앱이 iOS 의 로그인 창에서 받은 identityToken 을 보내면 서버가 확인한다(lib/apple.ts).
+  //
+  //   앱 → iOS 로그인 창 → POST /api/v1/auth/apple { identityToken, nonce, authorizationCode, name }
+  //     → 서명·내용 확인 → 사용자 조회·생성 → 자체 JWT
+  // ──────────────────────────────────────────────────────────────
+  app.post('/api/v1/auth/apple', async (c) => {
+    const cfg = appleKeyConfig(c.env)
+    if (!cfg.clientId) return c.json(fail('로그인 설정이 준비되지 않았습니다.', 'PROVIDER_NOT_CONFIGURED'), 503)
+    const body = await readBody(c)
+    const identityToken = String(body.identityToken ?? '')
+    const nonce = String(body.nonce ?? '')
+    if (!identityToken || identityToken.length > 4000 || !/^[a-f0-9]{64}$/.test(nonce)) {
+      return c.json(fail('잘못된 로그인 요청입니다.', 'INVALID_STATE'), 400)
+    }
+
+    let claims
+    try {
+      claims = await verifyAppleIdentityToken(identityToken, { audience: cfg.clientId, rawNonce: nonce })
+    } catch (error) {
+      console.warn('apple login rejected', { message: (error as Error)?.message })
+      // Apple 서버에 닿지 못한 것과 토큰이 틀린 것을 구분해 알려 준다.
+      return error instanceof AppleAuthError && !/^apple keys/.test(error.message)
+        ? c.json(fail('로그인 정보를 확인하지 못했습니다.', 'LOGIN_FAILED'), 401)
+        : c.json(fail('로그인 처리에 실패했습니다. 잠시 후 다시 시도해 주세요.', 'TOKEN_EXCHANGE_FAILED'), 502)
+    }
+
+    try {
+      // 이름은 Apple 이 처음 로그인할 때 한 번만, 그것도 앱에게만 준다(토큰에는 없다). 없으면 기본 이름을 쓴다.
+      const name = String(body.name ?? '').replace(/\s+/g, ' ').trim().slice(0, 40) || '사용자'
+      const userId = await resolveUser(c, 'apple', { providerUserId: claims.sub, name, email: claims.email, avatarUrl: null })
+
+      // 계정 삭제 때 Apple 쪽 연결을 끊을 수 있도록 refresh token 을 받아 둔다. 실패해도 로그인은 된다.
+      const code = String(body.authorizationCode ?? '')
+      if (code && canCallApple(cfg)) {
+        try {
+          const refreshToken = await exchangeAppleCode(cfg, code)
+          if (refreshToken) {
+            await c.env.DB.prepare("UPDATE auth_identities SET refresh_token=? WHERE provider='apple' AND provider_user_id=?").bind(refreshToken, claims.sub).run()
+          }
+        } catch (error) {
+          console.warn('apple code exchange failed', { message: (error as Error)?.message })
+        }
+      }
+      return c.json(ok({ token: await makeToken(userId, c.env.JWT_SECRET_KEY, true) }))
+    } catch (error) {
+      console.error('apple login failed', { message: (error as Error)?.message })
+      return c.json(fail('로그인에 실패했습니다. 잠시 후 다시 시도해 주세요.', 'LOGIN_FAILED'), 500)
+    }
+  })
+
   // 개발용 로그인. 소셜 로그인 키가 없어도 로컬에서 앱을 실행해 볼 수 있게 한다.
   // APP_ENV 가 local 일 때만 열린다(.dev.vars). 운영(wrangler.jsonc 의 production)에서는 404 다.
   app.post('/api/v1/auth/dev-login', async (c) => {
     if (c.env.APP_ENV !== 'local') return c.json(fail('요청한 API를 찾을 수 없습니다.', 'NOT_FOUND'), 404)
     const body = await readBody(c)
     const name = String(body.name ?? '').trim().slice(0, 40) || '테스트'
-    const userId = await resolveUser(c, 'dev' as ProviderName, { providerUserId: name, name, email: null, avatarUrl: null })
+    const userId = await resolveUser(c, 'dev', { providerUserId: name, name, email: null, avatarUrl: null })
     return c.json(ok({ token: await makeToken(userId, c.env.JWT_SECRET_KEY, true) }))
   })
 }
