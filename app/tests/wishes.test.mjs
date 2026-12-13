@@ -83,3 +83,11 @@ test('시즌 알림: 떨어진 철이 둘이면 각각 알리고, 이미 지난 
   const many = seasonAlerts(['가', '나', '다', '라', '마'].map((t) => wish({ id: t, title: t, months: [5] })), at(2026, 1), 1)
   assert.equal(seasonAlertText(many[0]).body, '가, 나, 다 외 2개 먹을 철이에요')
 })
+
+test('먹자 장소 이름 맞추기: 띄어쓰기·대소문자는 무시한다', async () => {
+  const { samePlaceName } = await import('../src/lib/wishes.ts')
+  assert.equal(samePlaceName('교대 곱창', '교대곱창'), true)
+  assert.equal(samePlaceName('Cafe A', 'cafea'), true)
+  assert.equal(samePlaceName('교대곱창', '교대곱창 본점'), false)
+  assert.equal(samePlaceName('', ''), false)
+})

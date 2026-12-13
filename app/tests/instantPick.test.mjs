@@ -53,3 +53,24 @@ test('바로 추천: 안 먹은 담에먹자와 지금이 철인 시즌먹자가
 test('바로 추천: 아무것도 없으면 빈 목록', () => {
   assert.deepEqual(instantPicks([], [], now, fixed), [])
 })
+
+test('바로 추천: 가게는 음식점만 고른다', () => {
+  const cafe = { ...place('c', '카페'), type: 'cafe' }, store = { ...place('s', '편의점'), type: 'convenience' }
+  const eats = [eat('1', cafe, 5, 12), eat('2', store, 6, 12), eat('3', place('r', '국밥집'), 7, 12)]
+  assert.deepEqual(instantPicks(eats, [], now, fixed).map((p) => p.title), ['국밥집'])
+})
+
+test('바로 추천: 기준 자리에서 30km 넘게 떨어진 곳은 뺀다(서울에 있는데 제주 가게를 권하지 않는다)', () => {
+  const seoul = { lat: 37.5665, lng: 126.978 }
+  const jeju = { ...place('j', '제주흑돼지'), lat: 33.4996, lng: 126.5312 }
+  const gangnam = { ...place('g', '강남국밥'), lat: 37.4979, lng: 127.0276 }
+  const unknown = { ...place('u', '위치모름집'), lat: null, lng: null }
+  const eats = [eat('1', jeju, 20, 12, { rating: 5 }), eat('2', gangnam, 6, 12), eat('3', unknown, 7, 12)]
+  const wishes = [wish('제주갈치', 'later', { lat: 33.25, lng: 126.56 }), wish('마라탕', 'later')]
+  const titles = (near) => instantPicks(eats, wishes, now, fixed, 8, near).map((p) => p.title).sort()
+  assert.deepEqual(titles(seoul), ['강남국밥', '마라탕', '위치모름집'])
+  // 기준 자리를 모르면 지역을 가리지 않는다.
+  assert.deepEqual(titles(null), ['강남국밥', '마라탕', '위치모름집', '제주갈치', '제주흑돼지'])
+  // 제주에 있으면 제주 것이 나온다.
+  assert.deepEqual(titles({ lat: 33.5, lng: 126.53 }), ['마라탕', '위치모름집', '제주갈치', '제주흑돼지'])
+})

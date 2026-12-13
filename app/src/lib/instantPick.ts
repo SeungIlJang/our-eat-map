@@ -1,7 +1,8 @@
 // 바로 추천("지금 뭐 먹지?"): 누르는 즉시, 지금 먹을 만한 것을 하나씩 골라 준다.
 // "오늘의 추천"과 달리 조건(요일 습관·날씨·추천 설정의 시간)을 기다리지 않고 언제든 답한다.
 // 기기에 있는 기록과 먹자 목록만으로 계산한다.
-import type { Eat, Place, Wish } from '@/types'
+import type { Eat, LatLng, Place, Wish } from '@/types'
+import { distanceMeters } from '@/lib/places'
 import { relativeDay } from '@/lib/datetime'
 import { rankPlaces } from '@/lib/stats'
 import { inSeason, isDone, seasonLabel } from '@/lib/wishes'
@@ -28,16 +29,23 @@ export interface InstantPick {
 }
 
 /** 고르는 기준(임의값으로 시작). */
-export const PICK_RULES = { skipDays: 2, lowRating: 2.5, longDays: 60, restDays: 14, slotShare: 0.5, shuffle: 2 }
+export const PICK_RULES = { skipDays: 2, lowRating: 2.5, longDays: 60, restDays: 14, slotShare: 0.5, shuffle: 2, nearKm: 30 }
+
+/** 기준 자리에서 너무 먼 곳인가(서울에 있는데 제주의 가게를 권하지 않게). 좌표를 모르는 곳은 멀다고 보지 않는다. */
+const tooFar = (near: LatLng | null, lat: number | null | undefined, lng: number | null | undefined) =>
+  !!near && typeof lat === 'number' && typeof lng === 'number' && distanceMeters(near, { lat, lng }) > PICK_RULES.nearKm * 1000
 const DAY = 86400000
 
 /**
  * 지금 먹을 만한 후보를 추천 순서대로 돌려준다(누를 때마다 순서가 조금씩 달라진다).
- * - 가게: 별점(없으면 간 횟수로 대신), 지금 시간대에 간 비율, 간 횟수, 오랜만인지로 점수를 매긴다.
+ * - 가게: 음식점만. 별점(없으면 간 횟수로 대신), 지금 시간대에 간 비율, 간 횟수, 오랜만인지로 점수를 매긴다.
  *   어제·오늘 간 곳과, 별점을 적었는데 낮은 곳은 뺀다. 별점이 없는 곳은 빼지 않는다.
  * - 먹자: 아직 안 먹은 담에먹자, 지금이 철인 시즌먹자.
+ * - near(지금 있는 곳, 모르면 요즘 주로 먹는 동네)가 있으면 거기서 30km 안의 곳만 고른다.
  */
-export function instantPicks(eats: Eat[], wishes: Wish[], now: Date, rng: () => number = Math.random, limit = 8): InstantPick[] {
+export function instantPicks(all: Eat[], wishes: Wish[], now: Date, rng: () => number = Math.random, limit = 8, near: LatLng | null = null): InstantPick[] {
+  // 가게는 음식점만 고른다(카페·시장·편의점은 뺀다).
+  const eats = all.filter((e) => e.place.type === 'restaurant')
   const slot = slotOf(now)
   const scored: { pick: InstantPick; score: number }[] = []
 
@@ -46,6 +54,7 @@ export function instantPicks(eats: Eat[], wishes: Wish[], now: Date, rng: () => 
   for (const stat of rankPlaces(eats)) {
     const days = Math.floor((now.getTime() - Date.parse(stat.lastEatenAt)) / DAY)
     if (days < PICK_RULES.skipDays) continue
+    if (tooFar(near, stat.place.lat, stat.place.lng)) continue
     if (stat.avgRating !== null && stat.avgRating < PICK_RULES.lowRating) continue
     const mine = byPlace.get(stat.place.id) ?? []
     const share = mine.length ? mine.filter((e) => slotOf(new Date(e.eatenAt)) === slot).length / mine.length : 0
@@ -70,6 +79,7 @@ export function instantPicks(eats: Eat[], wishes: Wish[], now: Date, rng: () => 
   for (const wish of wishes) {
     if (isDone(wish, now)) continue
     if (wish.kind === 'season' && !inSeason(wish.months, now.getMonth() + 1)) continue
+    if (tooFar(near, wish.lat, wish.lng)) continue
     scored.push({
       score: wish.kind === 'season' ? 5 : 4.6,
       pick: {

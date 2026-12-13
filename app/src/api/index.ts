@@ -6,6 +6,8 @@ export interface PlacePayload {
   id: string
   name: string
   type: PlaceType
+  /** 이미 있는 장소의 유형을 일부러 바꿨을 때만 true. 서버가 그 장소의 유형을 고친다. */
+  setType?: boolean
   publicId?: string
   kakaoPlaceId?: string
   placeUrl?: string

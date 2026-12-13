@@ -229,3 +229,10 @@ test('그룹별 추천: 그룹마다 따로 세고, 받지 않는 그룹은 빼�
   // 같은 말(기록 없이 권하는 음식)은 한 번만 한다.
   assert.equal(recommendByGroup(groups, [], new Date(2026, 6, 15, 10), undefined, () => true).length, 1)
 })
+
+test('추천은 음식점 기록으로만 한다(카페·편의점은 뺀다)', () => {
+  const cafe = [7, 14, 21].map((d) => ({ ...eat('카페', daysAgo(d), ['아메리카노']), place: { ...place('카페'), type: 'cafe' } }))
+  assert.deepEqual(recommend(cafe, now), [])
+  const mixed = [...cafe, ...[7, 14].map((d) => eat('한식당', daysAgo(d), ['비빔밥']))]
+  assert.equal(recommend(mixed, now)[0].menu, '비빔밥')
+})

@@ -282,7 +282,8 @@ function oftenSuggestion(eats: Eat[], now: Date): Suggestion | null {
 
 /** 오늘 건넬 말. 음식 관련 날 → 날씨 → 요일 습관 → 쏠림 순. 건넬 말이 없으면 빈 목록. */
 export function recommend(eats: Eat[], now: Date, weather?: WeatherInput): Suggestion[] {
-  const sorted = [...eats].sort((a, b) => Date.parse(b.eatenAt) - Date.parse(a.eatenAt))
+  // 추천은 음식점 기록으로만 한다(카페·시장·편의점은 "오늘 뭐 먹지"의 답이 아니다).
+  const sorted = eats.filter((e) => e.place.type === 'restaurant').sort((a, b) => Date.parse(b.eatenAt) - Date.parse(a.eatenAt))
   // 메뉴 묶음과 대표 이름(묶음과 열쇠가 같은 이름 가운데 가장 짧은 것, 같으면 최근에 적은 것)을 전체 기록으로 정한다.
   const names = sorted.flatMap((e) => e.menus)
   baseOf = menuBases(names.map(menuKey))

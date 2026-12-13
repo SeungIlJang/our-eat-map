@@ -3,7 +3,7 @@
 // 먹은 뒤 여기서 "먹었어요"를 눌러 기록한다. 날이 바뀌면 사라진다(기록은 생기지 않는다).
 import { computed } from 'vue'
 import { onIonViewWillEnter } from '@ionic/vue'
-import { openRecord, recordAgain, showOnMap } from '@/services/recordSheet'
+import { notifyInfo, openRecordFor, recordAgain, showOnMap } from '@/services/recordSheet'
 import { clearTodayPick, refreshTodayPick, todayPick } from '@/services/todayPick'
 import { markEaten } from '@/services/wishActions'
 import { useGroupsStore } from '@/stores/groups'
@@ -19,7 +19,11 @@ const sub = computed(() => {
   return [p.place && p.menu ? p.menu : null, groups.multiple ? groups.nameOf(p.groupId) : null].filter(Boolean).join(' · ')
 })
 
-/** 먹었어요: 가게를 정했으면 지금 시각으로 바로 기록(알림에서 내용 추가·취소), 먹을 것만 정했으면 기록 화면을 연다. */
+/**
+ * 먹었어요 = 저장. 가게를 정했으면 지금 시각으로 바로 기록한다(알림에서 내용 추가·취소).
+ * 먹자 목록에서 고른 것은 먹음으로 표시하고, 장소를 적어 둔 것이면 그 가게에 기록까지 한다.
+ * 가게를 모르는 음식만 정한 경우에만(기록에는 가게가 있어야 하므로) 메뉴를 넣어 둔 채 가게 고르기를 연다.
+ */
 function ate() {
   const p = pick.value
   if (!p) return
@@ -29,7 +33,10 @@ function ate() {
     recordAgain(p.place, p.menu ? [p.menu] : [], p.groupId)
     if (wish && !wish.doneAt) useWishesStore().save({ ...wish, doneAt: new Date().toISOString() })
   } else if (wish) markEaten(wish)
-  else openRecord()
+  else {
+    openRecordFor(p.menu ? [p.menu] : [p.title])
+    void notifyInfo(`${p.title}, 어디서 드셨는지만 골라 주세요. 메뉴는 넣어 두었어요.`)
+  }
 }
 function toMap() {
   if (pick.value?.place) showOnMap(pick.value.place.id)

@@ -3,8 +3,8 @@
 //  1) 장소 고르기: 현재 위치 주변 후보가 바로 보인다(가본 곳 우선, 가까운 순). 검색은 후보에 없을 때만.
 //  2) 내용: 일시·메뉴·별점·메모는 모두 선택 입력. 바로 저장해도 되고 나중에 채워도 된다.
 import { computed, ref, watch } from 'vue'
-import { IonButton, IonContent, IonFooter, IonIcon, IonModal, IonSearchbar, IonSkeletonText, IonSpinner, alertController } from '@ionic/vue'
-import { addCircleOutline, cameraOutline, receiptOutline, chevronBack, closeOutline, trashOutline } from 'ionicons/icons'
+import { IonButton, IonContent, IonFooter, IonIcon, IonModal, IonSearchbar, IonSkeletonText, IonSpinner, actionSheetController, alertController } from '@ionic/vue'
+import { addCircleOutline, cameraOutline, imagesOutline, receiptOutline, chevronBack, closeOutline, trashOutline } from 'ionicons/icons'
 import { api, type PlacePayload } from '@/api'
 import { ApiRequestError } from '@/api/client'
 import StarRating from '@/components/StarRating.vue'
@@ -146,7 +146,8 @@ const canRepick = computed(() => !editing.value && !recordSheet.place && !record
 const showName = computed(() => !!chosenCandidate.value || (canRepick.value && !!chosenPlace.value))
 /** 제목: 직접 등록할 때만 "새 장소", 검색·목록에서 고른 곳은 그 이름. */
 const title = computed(() => (chosenCandidate.value?.source === 'custom' ? '새 장소' : name.value.trim() || '새 장소'))
-const typeEditable = computed(() => !!chosenCandidate.value)
+/** 유형(음식점·카페…)은 처음 등록할 때도, 이미 등록한 곳도 고칠 수 있다(잘못 들어간 유형을 바로잡는다). */
+const typeEditable = computed(() => !!chosenCandidate.value || !!chosenPlace.value)
 
 /** 이 장소에서 먹었던 메뉴와 횟수(많이 먹은 순). 한 번 탭으로 고른다. */
 const placeMenuCounts = computed(() => (chosenPlace.value ? menuCounts(store.eats.filter((e) => e.place.id === chosenPlace.value!.id && e.id !== recordSheet.eat?.id)) : []))
@@ -230,6 +231,28 @@ async function onReceiptPicked(event: Event) {
   }
 }
 
+/**
+ * 메뉴판·영수증 읽기 버튼: 사진을 새로 찍을지, 있는 사진에서 고를지 묻는다. 고르거나 찍으면 바로 읽기 시작한다.
+ * 같은 입력란을 쓰되 "찍기"일 때만 capture 를 붙여 카메라가 바로 열리게 한다.
+ */
+async function pickPhoto(input: HTMLInputElement | null, title: string) {
+  if (!input) return
+  const open = (camera: boolean) => {
+    if (camera) input.setAttribute('capture', 'environment')
+    else input.removeAttribute('capture')
+    input.click()
+  }
+  const sheet = await actionSheetController.create({
+    header: title,
+    buttons: [
+      { text: '사진 찍기', icon: cameraOutline, handler: () => open(true) },
+      { text: '사진 선택', icon: imagesOutline, handler: () => open(false) },
+      { text: '닫기', role: 'cancel' },
+    ],
+  })
+  await sheet.present()
+}
+
 const menuSuggestions = computed(() => {
   const q = menuInput.value.trim()
   if (!q) return []
@@ -240,7 +263,7 @@ function resetDetail() {
   eatenAt.value = new Date()
   timeLabel.value = '지금'
   customTime.value = false
-  menus.value = []
+  menus.value = [...recordSheet.menus] // 보통은 비어 있다. "먹었어요"에서 넘어온 메뉴가 있으면 미리 넣는다
   menuInput.value = ''
   rating.value = null
   memo.value = ''
@@ -332,9 +355,12 @@ function save() {
   let payload: PlacePayload
   const isNewPlace = !chosenPlace.value
   const placeOnMap = askPosition.value && positionMode.value === 'map'
+  let typeChanged = false
   if (chosenPlace.value) {
-    place = chosenPlace.value
-    payload = { id: place.id, name: place.name, type: place.type }
+    // 이미 등록한 곳의 유형을 바꿨으면 그 장소 자체를 고친다(이 장소의 다른 기록에도 반영된다).
+    typeChanged = type.value !== chosenPlace.value.type
+    place = typeChanged ? { ...chosenPlace.value, type: type.value } : chosenPlace.value
+    payload = { id: place.id, name: place.name, type: place.type, ...(typeChanged ? { setType: true } : {}) }
   } else {
     const built = placeFromCandidate({ ...chosenCandidate.value!, type: type.value }, name.value.trim(), placeOnMap ? null : lastPosition.value)
     place = built.place
@@ -355,6 +381,7 @@ function save() {
   }
   if (pendingBoard.value.length) payload = { ...payload, menuBoard: pendingBoard.value }
   store.save(eat, payload)
+  if (typeChanged) store.updatePlace(place) // 이 장소의 다른 기록에도 바뀐 유형을 바로 보인다
   groups.use(eat.groupId)
   closeRecord()
   if (before) notifyEdited(before)
@@ -531,13 +558,13 @@ const rowMeta = (row: Row) => [PLACE_TYPE_LABEL[row.type], formatDistance(row.di
             <!-- 가게 메뉴: 메뉴판을 읽은 가게는 "메뉴 선택"으로 고른다. 아직 없으면 메뉴판 사진으로 등록한다. -->
             <div class="menu-tools">
               <button v-if="shopMenus.length" type="button" class="plain-button tool primary" :aria-expanded="pickerOpen" @click="pickerOpen = !pickerOpen">메뉴 선택 <span class="menu-count">{{ shopMenus.length }}</span></button>
-              <button type="button" class="plain-button tool" :disabled="boardBusy" @click="boardInput?.click()">
+              <button type="button" class="plain-button tool" :disabled="boardBusy" @click="pickPhoto(boardInput, '메뉴판 사진')">
                 <ion-spinner v-if="boardBusy" name="crescent" /><ion-icon v-else :icon="cameraOutline" aria-hidden="true" />
                 {{ boardBusy ? '메뉴판 읽는 중…' : shopMenus.length ? '메뉴판 더 읽기' : '메뉴판 사진으로 읽기' }}
               </button>
               <input ref="boardInput" class="visually-hidden" type="file" accept="image/*" tabindex="-1" aria-hidden="true" @change="onBoardPicked" />
               <!-- 영수증: 이번에 먹은 것을 읽어 바로 넣는다. 금액은 읽어 오지 않는다. -->
-              <button type="button" class="plain-button tool" :disabled="receiptBusy" @click="receiptInput?.click()">
+              <button type="button" class="plain-button tool" :disabled="receiptBusy" @click="pickPhoto(receiptInput, '영수증 사진')">
                 <ion-spinner v-if="receiptBusy" name="crescent" /><ion-icon v-else :icon="receiptOutline" aria-hidden="true" />
                 {{ receiptBusy ? '영수증 읽는 중…' : '영수증으로 읽기' }}
               </button>

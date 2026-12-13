@@ -54,7 +54,12 @@ const resolvePlace = async (c: any, input: PlaceInput): Promise<string> => {
   const db: D1Database = c.env.DB
   if (input.id) {
     const row = await db.prepare('SELECT id FROM places WHERE id = ?').bind(input.id).first<Row>()
-    if (row) { await fillSpot(db, row.id, input); return row.id }
+    if (row) {
+      // 유형(음식점·카페…)을 잘못 등록했을 때 고친다. 장소는 함께 쓰므로 그 장소에 기록하는 사람이 일부러 바꿨을 때만.
+      if (input.setType) await db.prepare('UPDATE places SET type = ? WHERE id = ?').bind(input.type, row.id).run()
+      await fillSpot(db, row.id, input)
+      return row.id
+    }
   }
 
   // 카카오에서만 찾은 곳이면, 같은 가게가 공공데이터에 있는지 한 번 더 본다(있으면 그 값으로 저장할 수 있다).

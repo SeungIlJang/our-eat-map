@@ -4,6 +4,12 @@ import type { Wish } from '@/types'
 const prev = (month: number) => (month === 1 ? 12 : month - 1)
 
 /** 그 달이 먹는 달인가. */
+/** 적어 둔 장소 이름이 같은 가게인가(띄어쓰기·대소문자는 무시). 먹자 목록의 장소를 가 본 가게와 잇는 데 쓴다. */
+export const samePlaceName = (a: string, b: string) => {
+  const key = (s: string) => s.split(' ').join('').toLowerCase()
+  return !!key(a) && key(a) === key(b)
+}
+
 export const inSeason = (months: number[], month: number) => months.includes(month)
 
 /** 먹는 달을 읽기 좋게: [11,12,1,2] → "11~2월", [3,4,9] → "3~4월, 9월", 12달 전부 → "1년 내내". */

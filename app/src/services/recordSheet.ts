@@ -7,18 +7,20 @@ import { useGroupsStore } from '@/stores/groups'
 import { groupForPlace } from '@/services/scope'
 import type { Candidate, Eat, Place } from '@/types'
 
-export const recordSheet = reactive<{ open: boolean; place: Place | null; candidate: Candidate | null; eat: Eat | null }>(
-  { open: false, place: null, candidate: null, eat: null },
+export const recordSheet = reactive<{ open: boolean; place: Place | null; candidate: Candidate | null; eat: Eat | null; menus: string[] }>(
+  { open: false, place: null, candidate: null, eat: null, menus: [] },
 )
 
 /** + 버튼: 장소 고르기부터. */
-export const openRecord = () => Object.assign(recordSheet, { open: true, place: null, candidate: null, eat: null })
+export const openRecord = () => Object.assign(recordSheet, { open: true, place: null, candidate: null, eat: null, menus: [] })
+/** 먹은 것은 정해졌고 어디서 먹었는지만 고르면 될 때: 장소 고르기부터, 메뉴는 미리 넣어 둔다. */
+export const openRecordFor = (menus: string[]) => Object.assign(recordSheet, { open: true, place: null, candidate: null, eat: null, menus })
 /** 가 본 장소로 바로 상세 입력. */
-export const openRecordAt = (place: Place) => Object.assign(recordSheet, { open: true, place, candidate: null, eat: null })
+export const openRecordAt = (place: Place) => Object.assign(recordSheet, { open: true, place, candidate: null, eat: null, menus: [] })
 /** 아직 안 가 본 후보(근처의 안 가본 곳)로 바로 상세 입력. */
-export const openRecordWith = (candidate: Candidate) => Object.assign(recordSheet, { open: true, place: null, candidate, eat: null })
+export const openRecordWith = (candidate: Candidate) => Object.assign(recordSheet, { open: true, place: null, candidate, eat: null, menus: [] })
 /** 기존 기록 수정. */
-export const editRecord = (eat: Eat) => Object.assign(recordSheet, { open: true, place: eat.place, candidate: null, eat })
+export const editRecord = (eat: Eat) => Object.assign(recordSheet, { open: true, place: eat.place, candidate: null, eat, menus: [] })
 export const closeRecord = () => { recordSheet.open = false }
 
 /** 위치 안내 화면(왜 필요한지 설명한 뒤에 권한을 묻는다). */

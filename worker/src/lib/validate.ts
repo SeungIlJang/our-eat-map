@@ -55,6 +55,8 @@ export type PlaceInput = {
   placeUrl: string | null
   name: string
   type: PlaceType
+  /** 이미 있는 장소의 유형을 사용자가 일부러 바꿨다. 이때만 장소의 유형을 고친다(기기에 남은 옛 값으로 덮어쓰지 않게). */
+  setType: boolean
   position: { lat: number; lng: number } | null // 공공데이터·직접 등록 장소의 좌표
   device: { lat: number; lng: number } | null // 기록할 때의 기기 위치(카카오 장소의 좌표로 쓴다)
   hint: { lat: number; lng: number } | null // 검색 결과의 가게 위치. 공공데이터와 짝을 찾고, 기기 위치가 없으면 좌표로 저장한다
@@ -76,6 +78,7 @@ export const parsePlace = (value: unknown): PlaceInput => {
     placeUrl: /^https?:\/\/place\.map\.kakao\.com\//.test(placeUrl) ? placeUrl : null,
     name,
     type: PLACE_TYPES.includes(p.type) ? p.type : 'etc',
+    setType: p.setType === true && PLACE_TYPES.includes(p.type),
     position: coord(p.lat, p.lng),
     device: coord(p.deviceLat, p.deviceLng),
     hint: coord(p.hintLat, p.hintLng),

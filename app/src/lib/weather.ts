@@ -41,6 +41,12 @@ export function homeCell(eats: Eat[], now: Date): string | null {
   return count(eats.filter((e) => Date.parse(e.eatenAt) >= from)) ?? count(eats)
 }
 
+/** 칸 이름("37.5,127.0")을 좌표로. */
+export const cellCenter = (cell: string | null): { lat: number; lng: number } | null => {
+  const [lat, lng] = (cell ?? '').split(',').map(Number)
+  return Number.isFinite(lat) && Number.isFinite(lng) && (cell ?? '').includes(',') ? { lat, lng } : null
+}
+
 /** 아직 날씨를 모르는 기록을 칸별 날짜 목록으로 묶는다. 오늘 기록은 뺀다(하루가 끝나야 그날의 날씨가 정해진다). */
 export function missingWeather(eats: Eat[], known: (key: string) => boolean, now: Date): { cell: string; dates: string[] }[] {
   const today = localDay(now)

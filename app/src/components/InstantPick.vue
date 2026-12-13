@@ -4,7 +4,10 @@
 import { computed, ref } from 'vue'
 import { IonButton, IonIcon, IonModal } from '@ionic/vue'
 import { refreshOutline, sparklesOutline } from 'ionicons/icons'
-import { instantPicks, type InstantPick } from '@/lib/instantPick'
+import { PICK_RULES, instantPicks, type InstantPick } from '@/lib/instantPick'
+import { cellCenter, homeCell } from '@/lib/weather'
+import { currentPosition, lastPosition, locationChoice } from '@/services/location'
+import type { LatLng } from '@/types'
 import { showOnMap } from '@/services/recordSheet'
 import { decideToday } from '@/services/todayPick'
 import { useScope } from '@/services/scope'
@@ -21,8 +24,24 @@ const index = ref(0)
 const pick = computed<InstantPick | null>(() => picks.value[index.value] ?? null)
 const groupName = computed(() => (!group.value && groups.multiple && pick.value ? groups.nameOf(pick.value.groupId) : ''))
 
-function start() {
-  picks.value = instantPicks(scopedEats.value, wishes.value, new Date())
+/**
+ * 어느 지역에서 고를지: 위치를 쓰기로 했으면 지금 있는 곳, 아니면 요즘(90일) 기록이 가장 많은 동네.
+ * 서울에 있는데 여행 갔던 제주의 가게를 권하지 않게 한다. 둘 다 모르면 지역을 가리지 않는다.
+ */
+const near = ref<LatLng | null>(null)
+const nearBy = ref<'here' | 'home' | null>(null)
+async function findNear() {
+  const here = lastPosition.value ?? (locationChoice.value === 'allowed' ? await currentPosition(3000) : null)
+  if (here) { near.value = here; nearBy.value = 'here'; return }
+  near.value = cellCenter(homeCell(scopedEats.value, new Date()))
+  nearBy.value = near.value ? 'home' : null
+}
+const pickNow = () => instantPicks(scopedEats.value, wishes.value, new Date(), Math.random, 8, near.value)
+const nearText = computed(() => (nearBy.value === 'here' ? `지금 있는 곳 ${PICK_RULES.nearKm}km 안에서 골랐어요` : nearBy.value === 'home' ? `요즘 주로 먹는 동네 ${PICK_RULES.nearKm}km 안에서 골랐어요` : '기록과 먹자 목록에서 골랐어요'))
+
+async function start() {
+  await findNear()
+  picks.value = pickNow()
   index.value = 0
   open.value = true
 }
@@ -30,7 +49,7 @@ function start() {
 function next() {
   if (index.value + 1 < picks.value.length) { index.value += 1; return }
   const seen = pick.value?.key
-  const again = instantPicks(scopedEats.value, wishes.value, new Date())
+  const again = pickNow()
   // 방금 본 것이 바로 또 나오지 않게 뒤로 보낸다.
   picks.value = again.length > 1 && again[0].key === seen ? [...again.slice(1), again[0]] : again
   index.value = 0
@@ -75,10 +94,10 @@ function toMap() {
           <ion-button v-if="picks.length > 1" fill="outline" @click="next"><ion-icon slot="start" :icon="refreshOutline" />다른 추천</ion-button>
           <ion-button v-if="pick.place && pick.place.lat !== null" fill="outline" @click="toMap">지도에서 보기</ion-button>
         </div>
-        <p class="muted small">{{ index + 1 }} / {{ picks.length }} · 정해 두면 홈 맨 위에 남아요. 먹고 나서 “먹었어요”를 누르면 기록돼요.</p>
+        <p class="muted small">{{ index + 1 }} / {{ picks.length }} · {{ nearText }}. 정해 두면 홈 맨 위에 남고, 먹고 나서 “먹었어요”를 누르면 기록돼요.</p>
       </template>
       <template v-else>
-        <p class="muted">아직 골라 드릴 만한 곳이 없어요. 어제·오늘 간 곳은 빼고 골라요. 기록이 쌓이거나 담에먹자에 올려 두면 여기서 골라 드릴게요.</p>
+        <p class="muted">{{ near ? `${nearBy === 'here' ? '지금 있는 곳' : '요즘 주로 먹는 동네'} ${PICK_RULES.nearKm}km 안에는 ` : '' }}아직 골라 드릴 만한 곳이 없어요. 어제·오늘 간 곳은 빼고 골라요. 기록이 쌓이거나 담에먹자에 올려 두면 여기서 골라 드릴게요.</p>
       </template>
       <ion-button expand="block" fill="clear" color="medium" @click="open = false">닫기</ion-button>
     </div>

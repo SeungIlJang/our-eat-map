@@ -106,7 +106,8 @@ async function loadUnvisited() {
   try {
     const { candidates } = await api.nearby(pos, 500)
     const mine = visitedPlaces(store.eats)
-    unvisited.value = candidates.filter((c) => !findVisited(c, mine)).slice(0, 5)
+    // 음식점만 보여 준다(카페·편의점은 뺀다).
+    unvisited.value = candidates.filter((c) => c.type === 'restaurant' && !findVisited(c, mine)).slice(0, 5)
     unvisitedState.value = 'ok'
   } catch {
     unvisitedState.value = 'error'
@@ -280,14 +281,14 @@ const rating = (value: number | null) => (value === null ? null : value.toFixed(
         <!-- 5. 근처의 아직 안 가본 곳 -->
         <div>
           <template v-if="locationChoice !== 'allowed'">
-            <h2 class="section-title">근처의 아직 안 가본 곳</h2>
+            <h2 class="section-title">근처의 아직 안 가본 음식점</h2>
             <div class="card hint">
               <span class="grow">위치를 켜면 주변에서 아직 안 가본 곳을 알려드려요.</span>
               <ion-button fill="outline" @click="locationIntro.open = true">위치 켜기</ion-button>
             </div>
           </template>
           <template v-else-if="unvisitedState === 'loading' || unvisited.length || unvisitedState === 'error'">
-            <h2 class="section-title">근처의 아직 안 가본 곳</h2>
+            <h2 class="section-title">근처의 아직 안 가본 음식점</h2>
             <div v-if="unvisitedState === 'loading'" class="card" aria-busy="true"><ion-skeleton-text animated style="width: 60%; height: 18px" /><ion-skeleton-text animated style="width: 40%; height: 16px" /></div>
             <div v-else-if="unvisitedState === 'error'" class="banner" role="alert">
               <span class="grow">주변 장소를 불러오지 못했습니다.</span>
