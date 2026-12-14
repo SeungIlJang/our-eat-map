@@ -14,6 +14,7 @@ import { closeRecord, notifyError, notifyInfo, recordSheet, setNavigator } from 
 import { useFiltersStore } from '@/stores/filters'
 import { useWishesStore } from '@/stores/wishes'
 import { onSeasonAlertTap, rescheduleSeasonAlerts, seasonNotifyChoice } from '@/services/seasonNotify'
+import { applyTimeScope } from '@/services/timeScope'
 import LocationIntro from '@/components/LocationIntro.vue'
 import UpdateOverlay from '@/components/UpdateOverlay.vue'
 
@@ -88,6 +89,15 @@ const syncNow = () => {
   void wishes.sync()
 }
 
+// 시간에 맞춰 그룹 고르기: 앱을 켜서 그룹을 처음 읽었을 때와 다른 앱에서 돌아왔을 때만 확인한다.
+let scopeChecked = false
+watch(() => groups.visible.length, (n) => {
+  if (scopeChecked || !n || !auth.isAuthenticated) return
+  scopeChecked = true
+  applyTimeScope()
+}, { immediate: true })
+const checkScopeOnReturn = () => { if (document.visibilityState === 'visible' && auth.isAuthenticated) applyTimeScope() }
+
 // 하드웨어 뒤로가기: 시트가 열려 있으면 시트를 닫고, 더 갈 곳이 없으면 "한 번 더 누르면 종료".
 let lastBackPress = 0
 useBackButton(-1, () => {
@@ -130,6 +140,7 @@ async function handleDeepLink(url: string) {
 onMounted(async () => {
   window.addEventListener('online', syncNow)
   document.addEventListener('visibilitychange', syncNow)
+  document.addEventListener('visibilitychange', checkScopeOnReturn)
   // 로그인 결과(딥링크)를 받는 리스너를 가장 먼저 건다. 다른 준비가 실패하거나 늦어져도 로그인은 되어야 한다.
   // (전에는 알림 리스너 다음에 걸어서, 알림 쪽이 멈추면 로그인 결과를 받을 곳이 없었다)
   try {
@@ -156,6 +167,7 @@ onMounted(async () => {
 onUnmounted(() => {
   window.removeEventListener('online', syncNow)
   document.removeEventListener('visibilitychange', syncNow)
+  document.removeEventListener('visibilitychange', checkScopeOnReturn)
   void urlListener?.remove()
   stopAlertTap()
 })

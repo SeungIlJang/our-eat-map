@@ -28,7 +28,7 @@ function toggleTime(key: DayKey, time: TipTime) {
   <ion-modal :is-open="!!group" :initial-breakpoint="1" :breakpoints="[0, 1]" class="auto-height" @did-dismiss="emit('close')">
     <div v-if="group" class="ion-padding sheet">
       <h2>{{ group.name }} 추천 설정</h2>
-      <p class="muted">홈의 “오늘의 추천”에 이 그룹의 기록으로 만든 추천을 언제 보여 줄지 정해요. 평일과 주말을 따로 정할 수 있고, 이 폰에만 적용돼요.</p>
+      <p class="muted">홈의 “오늘의 추천”에 이 그룹의 기록으로 만든 추천을 언제 보여 줄지 정해요. 평일과 주말을 따로 정할 수 있고, 기기를 바꿔도 유지돼요. 시간을 정해 두면 앱을 열 때 그 시간에는 이 그룹을 먼저 보여 줘요.</p>
 
       <div class="field">
         <span class="label">추천 받기</span>

@@ -3,7 +3,7 @@
 // 모든 기록은 그룹에 속한다. 혼자 쓰는 그룹도 초대만 하면 그대로 함께 쓰는 그룹이 된다.
 import { computed, nextTick, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { IonButton, IonContent, IonFooter, IonHeader, IonIcon, IonModal, IonPage, IonRefresher, IonRefresherContent, IonReorder, IonReorderGroup, IonSkeletonText, IonSpinner, IonTitle, IonToolbar, actionSheetController, alertController } from '@ionic/vue'
+import { IonButton, IonContent, IonFooter, IonHeader, IonIcon, IonModal, IonPage, IonRefresher, IonRefresherContent, IonReorder, IonReorderGroup, IonSkeletonText, IonSpinner, IonTitle, IonToggle, IonToolbar, actionSheetController, alertController } from '@ionic/vue'
 import { copyOutline, ellipsisHorizontal, personAddOutline, reorderThreeOutline, shareSocialOutline } from 'ionicons/icons'
 import { sheetFile } from '@/lib/icons'
 import { ApiRequestError } from '@/api/client'
@@ -19,6 +19,7 @@ import TipPrefsSheet from '@/components/TipPrefsSheet.vue'
 import { tipPrefLabel } from '@/lib/tipPrefs'
 import { tipPrefOf } from '@/services/tipPrefs'
 import { bulbOutline, eyeOutline } from 'ionicons/icons'
+import { setTimeScopeOn, timeScopeOn } from '@/services/timeScope'
 import CoachTip from '@/components/CoachTip.vue'
 
 // 처음 만들어 주는 그룹 세 개의 쓰임새. 이름을 바꾸지 않은 동안만 보여 준다.
@@ -256,6 +257,12 @@ async function refresh(event: CustomEvent) {
             </template>
           </div>
         </ion-reorder-group>
+
+        <!-- 앱을 열 때 지금 시간에 추천을 받는 그룹이 하나면 그 그룹을 보여 준다(services/timeScope.ts). -->
+        <div v-if="groups.multiple" class="card time-scope">
+          <ion-toggle :checked="timeScopeOn" justify="space-between" @ion-change="setTimeScopeOn($event.detail.checked)">시간에 맞춰 그룹 자동 선택</ion-toggle>
+          <p class="muted">앱을 열 때 지금 시간에 추천을 받는 그룹이 하나면 그 그룹을 보여 줘요. 예) 평일 점심 → 직장 그룹. 그룹을 직접 바꾸면 그 시간대 동안은 그대로 둬요. 시간은 각 그룹의 “추천 설정”에서 정해요.</p>
+        </div>
       </div>
     </ion-content>
 
@@ -322,6 +329,8 @@ ul { list-style: none; padding: 0; margin: 0; display: grid; gap: 10px; }
 .group.off h2 { color: var(--app-muted); }
 .off-badge { margin-left: 8px; padding: 2px 8px; border-radius: 10px; background: var(--app-border); color: var(--app-muted); font-size: 13px; font-weight: 600; vertical-align: 2px; }
 .off-note { margin: 0; }
+.time-scope ion-toggle { min-height: 44px; font-weight: 600; }
+.time-scope p { margin: 4px 0 0; }
 .show-again { margin: 0; min-height: 48px; }
 .head { display: flex; align-items: flex-start; gap: 8px; }
 .head h2 { font-size: 19px; font-weight: 700; margin: 0 0 2px; }
