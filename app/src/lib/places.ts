@@ -34,6 +34,31 @@ export function sortCandidates<T extends { visited: boolean; distance: number | 
   return [...items].sort((a, b) => Number(b.visited) - Number(a.visited) || (a.distance ?? Infinity) - (b.distance ?? Infinity))
 }
 
+/** "여기가 맞나요?"를 물을 기준(임의값. 써 보면서 조정한다). */
+export const HERE_RULES = {
+  visitedMeters: 50, // 가 본 곳은 이 거리 안이면 묻는다
+  newMeters: 30, // 처음 가는 곳은 이 거리 안이고
+  newGapMeters: 15, // 두 번째로 가까운 곳보다 이만큼 더 가까울 때만 묻는다
+  accuracyMeters: 50, // 위치 오차가 이보다 크면 묻지 않는다
+}
+
+/**
+ * 지금 있는 가게로 보이는 후보 하나를 고른다. 확신이 없으면 null(목록에서 고르게 한다).
+ * - 가 본 곳이 50m 안에 있으면 그중 가장 가까운 곳.
+ * - 아니면 가장 가까운 곳이 30m 안이고 두 번째보다 뚜렷이 가까울 때 그곳.
+ * distance 는 방금 잡은 기기 위치에서 잰 거리(m)여야 한다.
+ */
+export function likelyHere<T extends { visited: boolean; distance: number | null }>(items: T[], accuracy: number | null = null, rules = HERE_RULES): T | null {
+  if (accuracy !== null && accuracy > rules.accuracyMeters) return null
+  const near = items.filter((i): i is T & { distance: number } => i.distance !== null).sort((a, b) => a.distance - b.distance)
+  const visited = near.find((i) => i.visited && i.distance <= rules.visitedMeters)
+  if (visited) return visited
+  const [first, second] = near
+  if (!first || first.distance > rules.newMeters) return null
+  if (second && second.distance - first.distance < rules.newGapMeters) return null
+  return first
+}
+
 // 기기 위치가 가게에서 이 거리 안이면 "그 자리에서 기록했다"고 보고 기기 위치를 장소 좌표로 쓴다.
 const ON_SITE_METERS = 150
 

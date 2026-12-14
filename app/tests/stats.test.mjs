@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { concentration, filterEats, menuRanking, monthsOf, periodStart, renameMenu, rankPlaces, stalePlaces } from '../src/lib/stats.ts'
 import { quickTimes, relativeDay } from '../src/lib/datetime.ts'
-import { findVisited, placeFromCandidate, sortCandidates } from '../src/lib/places.ts'
+import { findVisited, likelyHere, placeFromCandidate, sortCandidates } from '../src/lib/places.ts'
 
 const place = (id, type = 'restaurant', extra = {}) => ({ id, source: 'custom', publicId: null, kakaoPlaceId: null, placeUrl: null, name: id, type, lat: null, lng: null, address: null, ...extra })
 let n = 0
@@ -170,4 +170,28 @@ test('장소의 색: 그 장소를 가장 최근에 기록한 그룹', () => {
     { ...eat('b', '2026-12-02'), groupId: 'g1' },
   ]
   assert.deepEqual([...placeGroups(eats)], [['a', 'g2'], ['b', 'g1']])
+})
+
+test('여기가 맞나요: 가 본 곳은 50m 안이면 묻는다', () => {
+  const row = (name, distance, visited = false) => ({ name, distance, visited })
+  assert.equal(likelyHere([row('새집', 10), row('단골', 45, true)])?.name, '단골')
+  assert.equal(likelyHere([row('단골', 60, true), row('새집1', 40), row('새집2', 42)]), null)
+  assert.equal(likelyHere([row('단골A', 40, true), row('단골B', 20, true)])?.name, '단골B')
+})
+
+test('여기가 맞나요: 처음 가는 곳은 30m 안이고 뚜렷이 가까울 때만 묻는다', () => {
+  const row = (name, distance, visited = false) => ({ name, distance, visited })
+  assert.equal(likelyHere([row('가', 12), row('나', 40)])?.name, '가')
+  assert.equal(likelyHere([row('가', 12), row('나', 20)]), null) // 옆 가게와 비슷한 거리
+  assert.equal(likelyHere([row('가', 35), row('나', 90)]), null) // 너무 멀다
+  assert.equal(likelyHere([row('가', 12)])?.name, '가')
+  assert.equal(likelyHere([row('가', null), row('나', null)]), null) // 좌표 없는 후보
+  assert.equal(likelyHere([]), null)
+})
+
+test('여기가 맞나요: 위치 오차가 크면 묻지 않는다', () => {
+  const rows = [{ name: '단골', distance: 10, visited: true }]
+  assert.equal(likelyHere(rows, 80), null)
+  assert.equal(likelyHere(rows, 20)?.name, '단골')
+  assert.equal(likelyHere(rows, null)?.name, '단골')
 })

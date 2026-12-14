@@ -9,9 +9,9 @@ import { api, type PlacePayload } from '@/api'
 import { ApiRequestError } from '@/api/client'
 import StarRating from '@/components/StarRating.vue'
 import { quickTimes, relativeDay, timeOfDay, toLocalInput } from '@/lib/datetime'
-import { distanceMeters, findVisited, formatDistance, placeFromCandidate, sortCandidates, visitedPlaces } from '@/lib/places'
+import { distanceMeters, findVisited, formatDistance, likelyHere, placeFromCandidate, sortCandidates, visitedPlaces } from '@/lib/places'
 import { menuCounts, menuRanking, rankPlaces, renameMenu } from '@/lib/stats'
-import { currentPosition, lastPosition, locationChoice } from '@/services/location'
+import { currentPosition, lastAccuracy, lastPosition, locationChoice } from '@/services/location'
 import { cachedMenus, fetchPlaceMenus, idsOfCandidate, idsOfPlace, readMenuBoard, readReceipt, type PlaceIds } from '@/services/placeMenus'
 import { closeRecord, locationIntro, notifyEdited, notifyInfo, notifySaved, recordSheet, removeWithUndo, showOnMap } from '@/services/recordSheet'
 import { useAuthStore } from '@/stores/auth'
@@ -19,7 +19,7 @@ import { useEatsStore } from '@/stores/eats'
 import { useFiltersStore } from '@/stores/filters'
 import { useGroupsStore } from '@/stores/groups'
 import CoachTip from '@/components/CoachTip.vue'
-import { PLACE_TYPES, PLACE_TYPE_LABEL, type Candidate, type Eat, type Place, type PlaceType } from '@/types'
+import { PLACE_TYPES, PLACE_TYPE_LABEL, type Candidate, type Eat, type LatLng, type Place, type PlaceType } from '@/types'
 
 const auth = useAuthStore()
 const store = useEatsStore()
@@ -68,6 +68,20 @@ const searchRows = computed(() => {
   return unique([...mine, ...sortCandidates(searchResults.value.map(candidateRow))])
 })
 
+// "여기가 맞나요?": 방금 잡은 위치에서 확실히 가까운 가게가 하나면 먼저 물어본다.
+const freshPosition = ref<LatLng | null>(null) // 이번에 시트를 열고 새로 잡은 위치(예전 위치로는 묻지 않는다)
+const hereDismissed = ref(false)
+const hereRow = computed(() => {
+  const pos = freshPosition.value
+  if (!pos || hereDismissed.value || trimmed.value || nearbyState.value !== 'ok') return null
+  const measured = nearbyRows.value.map((row) => {
+    const spot = row.place ?? row.candidate
+    const distance = spot && spot.lat !== null && spot.lng !== null ? distanceMeters(pos, { lat: spot.lat, lng: spot.lng }) : null
+    return { ...row, distance }
+  })
+  return likelyHere(measured, lastAccuracy.value)
+})
+
 async function loadNearby() {
   // 마지막으로 알던 위치로 먼저 보여 주고, 새 위치가 50m 넘게 다르면 다시 찾는다.
   const known = lastPosition.value
@@ -76,6 +90,7 @@ async function loadNearby() {
   const fresh = await currentPosition()
   if (!fresh) { if (!known) nearbyState.value = 'nolocation'; return }
   if (!known || distanceMeters(known, fresh) > 50) await fetchNearby(fresh)
+  freshPosition.value = fresh
 }
 
 async function fetchNearby(pos: { lat: number; lng: number }) {
@@ -421,6 +436,8 @@ watch(() => recordSheet.open, (open) => {
   } else if (recordSheet.candidate) {
     pickCandidate(recordSheet.candidate)
   } else {
+    freshPosition.value = null
+    hereDismissed.value = false
     void loadNearby()
   }
 })
@@ -489,6 +506,16 @@ const rowMeta = (row: Row) => [PLACE_TYPE_LABEL[row.type], formatDistance(row.di
             </button>
           </template>
         </template>
+      </div>
+
+      <!-- 확실히 가까운 곳이 하나면 먼저 물어본다. 목록 아래에 붙여 두어 목록이 밀리지 않는다. -->
+      <div v-if="hereRow" class="here" role="group" aria-label="여기가 맞나요?">
+        <p class="here-name">{{ hereRow.name }}<span v-if="hereRow.visited" class="badge">가본 곳</span></p>
+        <p class="muted">{{ rowMeta(hereRow) }} · 여기가 맞나요?</p>
+        <div class="here-actions">
+          <ion-button fill="outline" @click="hereDismissed = true">아니에요</ion-button>
+          <ion-button class="grow" @click="choose(hereRow)">맞아요</ion-button>
+        </div>
       </div>
     </ion-content>
 
@@ -633,6 +660,12 @@ ion-searchbar { padding: 4px 10px; --border-radius: 12px; }
 .row.new .row-name, .row.new ion-icon { color: var(--ion-color-primary); }
 .row.new ion-icon { font-size: 22px; }
 .badge { font-size: 12px; font-weight: 700; color: var(--app-accent-text); background: var(--app-accent-soft); border-radius: 8px; padding: 2px 8px; }
+.here { position: sticky; bottom: 0; z-index: 2; background: var(--ion-background-color, #fff); border-top: 1px solid var(--app-accent-soft); box-shadow: 0 -6px 16px rgba(0, 0, 0, 0.08); padding: 12px 16px calc(12px + env(safe-area-inset-bottom)); }
+.here p { margin: 0; }
+.here-name { display: flex; align-items: center; gap: 8px; font-size: 18px; font-weight: 700; }
+.here-actions { display: flex; gap: 8px; margin-top: 8px; }
+.here-actions ion-button { min-height: 44px; margin: 0; }
+.here-actions .grow { flex: 1; }
 .notice { display: flex; align-items: center; gap: 12px; background: var(--app-accent-soft); border-radius: 12px; padding: 12px; margin: 8px; font-size: 15px; }
 .pad { padding: 12px 8px; margin: 0; }
 

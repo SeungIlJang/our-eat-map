@@ -18,6 +18,9 @@ export function setLocationChoice(choice: LocationChoice) {
 
 /** 마지막으로 확인한 위치. 시트를 열 때 새 위치가 오기 전까지 이 값으로 먼저 후보를 보여 준다. */
 export const lastPosition = ref<LatLng | null>(null)
+/** 마지막 위치의 오차 반경(m). 기기가 알려 주지 않으면 null. */
+export const lastAccuracy = ref<number | null>(null)
+const keepAccuracy = (value: number | null | undefined) => { lastAccuracy.value = typeof value === 'number' && Number.isFinite(value) ? value : null }
 
 async function readPosition(timeout: number): Promise<LatLng> {
   if (Capacitor.isNativePlatform()) {
@@ -28,11 +31,12 @@ async function readPosition(timeout: number): Promise<LatLng> {
     }
     if (permission.location !== 'granted' && permission.coarseLocation !== 'granted') throw new Error('위치 권한이 거부되었습니다.')
     const { coords } = await Geolocation.getCurrentPosition({ enableHighAccuracy: true, timeout })
+    keepAccuracy(coords.accuracy)
     return { lat: coords.latitude, lng: coords.longitude }
   }
   if (!navigator.geolocation) throw new Error('이 기기에서는 위치를 쓸 수 없습니다.')
   return new Promise((resolve, reject) => navigator.geolocation.getCurrentPosition(
-    ({ coords }) => resolve({ lat: coords.latitude, lng: coords.longitude }),
+    ({ coords }) => { keepAccuracy(coords.accuracy); resolve({ lat: coords.latitude, lng: coords.longitude }) },
     (error) => reject(new Error(error.code === error.PERMISSION_DENIED ? '위치 권한이 거부되었습니다.' : '현재 위치를 확인하지 못했습니다.')),
     { enableHighAccuracy: true, timeout },
   ))
