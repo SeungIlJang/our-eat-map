@@ -64,7 +64,7 @@
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>기록할 때 지금 있는 곳 주변의 가게를 먼저 보여 드리고, 지도에서 내 위치를 표시하는 데 사용합니다.</string>
 	<key>NSCameraUsageDescription</key>
-	<string>메뉴판을 찍어 메뉴 이름을 읽는 데 사용합니다. 사진은 저장하지 않습니다.</string>
+	<string>메뉴판이나 영수증을 찍어 메뉴 이름을 읽는 데 사용합니다. 사진은 저장하지 않습니다.</string>
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>
