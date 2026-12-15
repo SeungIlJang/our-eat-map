@@ -95,3 +95,12 @@ export async function onSeasonAlertTap(open: () => void): Promise<() => void> {
   })
   return () => { void handle.remove() }
 }
+
+/** 식사 알림을 눌러 앱이 열리면 기록 시트를 연다. */
+export async function onMealAlertTap(open: () => void): Promise<() => void> {
+  if (!canNotify) return () => {}
+  const handle = await (await plugin()).LocalNotifications.addListener('localNotificationActionPerformed', (event) => {
+    if (event.notification.extra?.open === 'record') open()
+  })
+  return () => { void handle.remove() }
+}

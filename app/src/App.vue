@@ -10,10 +10,12 @@ import { useEatsStore } from '@/stores/eats'
 import { pendingInvite, setPendingInvite, useGroupsStore } from '@/stores/groups'
 import { SocialAuthError, consumeCallbackUrl, describeLoginError, isAuthCallbackUrl, readCallbackUrl } from '@/services/socialAuth'
 import { maskUrl, trace } from '@/services/loginTrace'
-import { closeRecord, notifyError, notifyInfo, recordSheet, setNavigator } from '@/services/recordSheet'
+import { closeRecord, notifyError, notifyInfo, openRecord, recordSheet, setNavigator } from '@/services/recordSheet'
 import { useFiltersStore } from '@/stores/filters'
 import { useWishesStore } from '@/stores/wishes'
-import { onSeasonAlertTap, rescheduleSeasonAlerts, seasonNotifyChoice } from '@/services/seasonNotify'
+import { onMealAlertTap, onSeasonAlertTap, rescheduleSeasonAlerts, seasonNotifyChoice } from '@/services/seasonNotify'
+import { mealNotifyOn, rescheduleMealAlerts } from '@/services/mealNotify'
+import { tipPrefOf } from '@/services/tipPrefs'
 import { applyTimeScope } from '@/services/timeScope'
 import LocationIntro from '@/components/LocationIntro.vue'
 import UpdateOverlay from '@/components/UpdateOverlay.vue'
@@ -76,6 +78,13 @@ watch([() => wishes.wishes, seasonNotifyChoice], () => {
   rescheduleTimer = setTimeout(() => { void rescheduleSeasonAlerts(wishes.wishes) }, 1500)
 }, { deep: true })
 
+// 식사 알림 예약: 추천 설정(보이는 그룹)과 기록을 따라간다. 이미 기록한 시간대는 묻지 않는다.
+let mealTimer: ReturnType<typeof setTimeout> | undefined
+watch([() => groups.visible.map((g) => tipPrefOf(g.id)), () => eats.eats.map((e) => e.eatenAt), mealNotifyOn], ([prefs, times]) => {
+  clearTimeout(mealTimer)
+  mealTimer = setTimeout(() => { void rescheduleMealAlerts(prefs, times.map((t) => new Date(t))) }, 1500)
+}, { deep: true, immediate: true })
+
 watch(() => wishes.rejected, (message) => {
   if (!message) return
   void notifyError(`먹자 목록에 올리지 못한 것이 있어요: ${message}`)
@@ -113,6 +122,7 @@ useBackButton(-1, () => {
 // signInWith() 가 기다리는 중이면 그쪽으로 넘기고, 대기자가 없을 때(앱이 다시 켜진 경우)만 여기서 마무리한다.
 let urlListener: PluginListenerHandle | null = null
 let stopAlertTap = () => {}
+let stopMealTap = () => {}
 let lastHandledUrl = ''
 
 async function handleDeepLink(url: string) {
@@ -158,6 +168,8 @@ onMounted(async () => {
   }
   // 시즌 알림을 누르면 먹자 탭의 시즌먹자로 간다.
   try {
+    // 식사 알림을 누르면 홈에서 기록 시트를 연다(위치로 "여기가 맞나요?"를 묻는다).
+    stopMealTap = await onMealAlertTap(() => { router.replace('/tabs/home'); openRecord() })
     stopAlertTap = await onSeasonAlertTap(() => { localStorage.setItem('oem_wish_tab', 'season'); router.replace('/tabs/wish') })
   } catch (error) {
     trace('알림 준비 실패', error)
@@ -170,6 +182,7 @@ onUnmounted(() => {
   document.removeEventListener('visibilitychange', checkScopeOnReturn)
   void urlListener?.remove()
   stopAlertTap()
+  stopMealTap()
 })
 </script>
 

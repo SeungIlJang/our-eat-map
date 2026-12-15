@@ -13,12 +13,18 @@ import { versionLabel } from '@/lib/liveUpdate'
 import { useAuthStore } from '@/stores/auth'
 import { useEatsStore } from '@/stores/eats'
 import { useWishesStore } from '@/stores/wishes'
+import { mealNotifyOn, turnOffMealNotify, turnOnMealNotify } from '@/services/mealNotify'
 import { NOTIFY_DENIED_HELP, canNotify, seasonNotifyChoice, turnOffSeasonNotify, turnOnSeasonNotify } from '@/services/seasonNotify'
 
 const router = useRouter()
 const auth = useAuthStore()
 const store = useEatsStore()
 
+async function enableMealNotify() {
+  const result = await turnOnMealNotify()
+  if (result === 'denied') void notifyError(NOTIFY_DENIED_HELP)
+  else if (result === 'web') void notifyInfo('켜 두었어요. 실제 알림은 폰 앱에서 옵니다.')
+}
 async function enableNotify() {
   const result = await turnOnSeasonNotify(useWishesStore().wishes)
   if (result === 'denied') void notifyError(NOTIFY_DENIED_HELP)
@@ -91,6 +97,15 @@ async function deleteAccount() {
           </div>
           <ion-button v-if="seasonNotifyChoice === 'on'" fill="outline" color="medium" @click="turnOffSeasonNotify()">끄기</ion-button>
           <ion-button v-else fill="outline" @click="enableNotify">켜기</ion-button>
+        </div>
+
+        <div class="card row">
+          <div class="grow">
+            <div class="label">식사 알림</div>
+            <div class="muted">{{ mealNotifyOn ? '그룹 추천 설정의 시간대(아침 9시 · 점심 1시 · 저녁 7시 반)에 “맛있게 드셨나요?”를 알려드려요. 누르면 지금 있는 식당을 찾아 바로 기록해요. 그 시간대에 이미 기록했으면 알리지 않아요.' : '꺼져 있어요. 켜면 식사 시간에 기록을 잊지 않게 알려드려요.' }}<template v-if="!canNotify"> 실제 알림은 폰 앱에서 옵니다.</template></div>
+          </div>
+          <ion-button v-if="mealNotifyOn" fill="outline" color="medium" @click="turnOffMealNotify()">끄기</ion-button>
+          <ion-button v-else fill="outline" @click="enableMealNotify">켜기</ion-button>
         </div>
 
         <div class="card row">
