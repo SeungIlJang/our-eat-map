@@ -66,8 +66,14 @@ Xcode 자동 서명으로 설치해 사용자가 직접 눌러 보고 모두 정
    - Keys 에서 Sign in with Apple 키(.p8) 만들기 → `npx wrangler secret put APPLE_TEAM_ID` / `APPLE_KEY_ID` / `APPLE_PRIVATE_KEY`. 없어도 로그인은 되지만 계정 삭제 때 Apple 연결이 남는다. **아직 없다.**
 3. ~~네이버 클라우드~~ 실기기에서 지도가 뜨는 것을 확인했다.
 4. ~~실기기 확인~~ **완료(2026-12-15)**.
-5. **스크린샷**: 6.9형(1320×2868 또는 1290×2796) 아이폰 스크린샷. `app/assets/screenshots` 의 안드로이드용(1236×2196)은 크기가 달라 쓸 수 없다.
-6. **App Store Connect**: 문구·키워드·지원/개인정보 URL·카테고리·연령 등급·앱 개인정보·가격/판매 지역·심사 메모([APP_STORE_LISTING.md](APP_STORE_LISTING.md)). 버전 출시는 **승인 후 자동 출시**로 둔다.
+5. ~~스크린샷~~ **완료(2026-12-15)**: 지금 ASC 의 필수 칸은 "Dynamic Island 지원 iPhone(중형)" 1206×2622 이다. 7장을 `app/assets/screenshots/ios-6.3/` 에 두었고 원본 1320×2868 은 `ios-6.9/` 에 있다. 로컬 Worker(dev-login)에 가상 데모 데이터를 넣고 iPhone 17 Pro Max 시뮬레이터에서 찍었다. 한글·이모지는 스크린샷용 앱 사본에만 Apple SD Gothic Neo·Apple Color Emoji 를 `@font-face` 로 넣어 해결했다(소스는 바꾸지 않음). ASC 웹은 파일을 스크립트로 넣을 수 없어 직접 끌어다 올렸다.
+6. **App Store Connect** — 2026-12-15 입력·저장함
+   - 버전 1.0: 프로모션 텍스트·설명·키워드·지원 URL·심사 메모(영문, Apple 로그인으로 들어오라고 안내), 빌드 1 선택, "로그인 필요" 해제, 승인 후 자동 출시.
+   - 앱 정보: 카테고리 음식 및 음료 / 라이프스타일, 콘텐츠 권한 "타사 콘텐츠 있음(권한 있음)"(네이버 지도·장소 정보), 연령 등급 4+.
+   - 앱 개인정보: 처리방침 URL, 이름·이메일·정확한 위치·기타 사용자 콘텐츠·사용자 ID(모두 앱 기능, 신원 연결, 추적 아님) **게시함**.
+   - 가격 무료, 판매 지역 대한민국만, Apple Silicon Mac·Vision Pro 배포 끔(확인하지 않았으므로).
+   - 저작권 `2026 모두의 시리즈`, 심사 연락처까지 입력했다.
+   - **2026-12-15 심사 제출 → "심사 대기 중"**. 승인되면 자동 출시된다.
 7. ~~아카이브 → 업로드~~ **완료(2026-12-15)**: `release/OurEatMap-1.0-1.xcarchive`(1.0 빌드 1, main 86022f9 + 카메라 문구 수정). 명령줄 `exportArchive` 는 `Failed to Use Accounts` 로 실패해 **Xcode Organizer → Distribute App** 으로 올렸다. TestFlight 에서 빌드 1 이 "제출 준비 완료"인 것을 확인했다.
    - 남은 것: 앱 버전 1.0 에서 빌드 1 선택 → 심사 제출(승인 후 자동 출시).
    - 다시 만들 때:
