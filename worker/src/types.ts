@@ -18,7 +18,6 @@ export type Bindings = {
   APPLE_TEAM_ID?: string
   APPLE_KEY_ID?: string
   APPLE_PRIVATE_KEY?: string // .p8 파일 내용
-  FCM_SERVICE_ACCOUNT?: string // 푸시 알림(Firebase 서비스 계정 JSON). 없으면 푸시만 빠진다.
   PUBLIC_DATA_SERVICE_KEY?: string // 공공데이터 상가정보. 없으면 그 원본만 빠진다.
   APP_REDIRECT_URI: string // com.oureatmap.app://auth
   WEB_REDIRECT_URIS?: string

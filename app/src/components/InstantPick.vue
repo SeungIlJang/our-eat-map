@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // 바로 추천: 홈의 "지금 뭐 먹지?" 버튼. 누르는 즉시 지금 먹을 만한 것을 하나 골라 보여 주고,
 // "다른 추천"으로 넘겨 볼 수 있다. "여기로 정했어요"를 누르면 홈 맨 위에 남는다(기록은 먹은 뒤에). 지금 보기 범위(전체 또는 그룹 하나)의 기록과 먹자 목록에서 고른다.
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { IonButton, IonIcon, IonModal } from '@ionic/vue'
 import { refreshOutline, sparklesOutline } from 'ionicons/icons'
 import { PICK_RULES, instantPicks, type InstantPick } from '@/lib/instantPick'
@@ -10,6 +10,7 @@ import { currentPosition, lastPosition, locationChoice } from '@/services/locati
 import type { LatLng } from '@/types'
 import { showOnMap } from '@/services/recordSheet'
 import { decideToday } from '@/services/todayPick'
+import { instantRequested } from '@/services/tipNotify'
 import { useScope } from '@/services/scope'
 import { useScopedWishes } from '@/services/wishActions'
 import { useGroupsStore } from '@/stores/groups'
@@ -45,6 +46,12 @@ async function start() {
   index.value = 0
   open.value = true
 }
+// 추천 알림을 눌러 들어왔으면 바로 연다.
+watch(instantRequested, (asked) => {
+  if (!asked) return
+  instantRequested.value = false
+  void start()
+}, { immediate: true })
 /** 다른 추천: 다음 후보로. 끝까지 봤으면 다시 골라 처음부터. */
 function next() {
   if (index.value + 1 < picks.value.length) { index.value += 1; return }

@@ -13,7 +13,7 @@ import { versionLabel } from '@/lib/liveUpdate'
 import { useAuthStore } from '@/stores/auth'
 import { useEatsStore } from '@/stores/eats'
 import { useWishesStore } from '@/stores/wishes'
-import { canPush, forgetPushToken, pushOn, turnOffPush, turnOnPush } from '@/services/push'
+import { tipNotifyOn, turnOffTipNotify, turnOnTipNotify } from '@/services/tipNotify'
 import { mealNotifyOn, turnOffMealNotify, turnOnMealNotify } from '@/services/mealNotify'
 import { NOTIFY_DENIED_HELP, canNotify, seasonNotifyChoice, turnOffSeasonNotify, turnOnSeasonNotify } from '@/services/seasonNotify'
 
@@ -21,10 +21,10 @@ const router = useRouter()
 const auth = useAuthStore()
 const store = useEatsStore()
 
-async function enablePush() {
-  try {
-    if ((await turnOnPush()) === 'denied') void notifyError(NOTIFY_DENIED_HELP)
-  } catch { void notifyError('알림을 켜지 못했습니다. 잠시 뒤 다시 시도해 주세요.') }
+async function enableTipNotify() {
+  const result = await turnOnTipNotify()
+  if (result === 'denied') void notifyError(NOTIFY_DENIED_HELP)
+  else if (result === 'web') void notifyInfo('켜 두었어요. 실제 알림은 폰 앱에서 옵니다.')
 }
 async function enableMealNotify() {
   const result = await turnOnMealNotify()
@@ -53,7 +53,6 @@ async function logout() {
   // 아직 올라가지 않은 기록은 기기에 남아 있고, 같은 계정으로 다시 로그인하면 올라간다.
   const waiting = store.outbox.length
   if (waiting && !(await confirm('로그아웃', `아직 서버에 올라가지 않은 기록이 ${waiting}건 있어요. 이 기기에 남겨 두고, 다시 로그인하면 올립니다.`, '로그아웃'))) return
-  await forgetPushToken() // 로그아웃한 기기로는 그룹 소식을 보내지 않는다
   auth.logout()
   router.replace('/login')
 }
@@ -106,13 +105,13 @@ async function deleteAccount() {
           <ion-button v-else fill="outline" @click="enableNotify">켜기</ion-button>
         </div>
 
-        <div v-if="canPush" class="card row">
+        <div class="card row">
           <div class="grow">
-            <div class="label">그룹 소식 알림</div>
-            <div class="muted">{{ pushOn ? '같은 그룹 사람이 먹자에 올리면 알려드려요. 숨긴 그룹의 소식은 오지 않아요. 시즌 알림도 서버가 보내서, 앱을 오래 안 열어도 와요.' : '꺼져 있어요. 켜면 같은 그룹 사람이 먹자에 올렸을 때 알려드려요.' }}</div>
+            <div class="label">추천 알림</div>
+            <div class="muted">{{ tipNotifyOn ? '그룹 추천 설정의 시간대(아침 7시 반 · 점심 11시 반 · 저녁 5시 반)에 “뭐 먹지?”를 알려드려요. 누르면 지금 먹을 만한 곳을 바로 추천해요. 앱을 일주일 넘게 열지 않으면 알림이 멈춰요.' : '꺼져 있어요. 켜면 식사 시간 전에 추천을 받아 보라고 알려드려요.' }}<template v-if="!canNotify"> 실제 알림은 폰 앱에서 옵니다.</template></div>
           </div>
-          <ion-button v-if="pushOn" fill="outline" color="medium" @click="turnOffPush()">끄기</ion-button>
-          <ion-button v-else fill="outline" @click="enablePush">켜기</ion-button>
+          <ion-button v-if="tipNotifyOn" fill="outline" color="medium" @click="turnOffTipNotify()">끄기</ion-button>
+          <ion-button v-else fill="outline" @click="enableTipNotify">켜기</ion-button>
         </div>
 
         <div class="card row">

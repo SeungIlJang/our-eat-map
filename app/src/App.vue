@@ -13,10 +13,10 @@ import { maskUrl, trace } from '@/services/loginTrace'
 import { closeRecord, notifyError, notifyInfo, openRecord, recordSheet, setNavigator } from '@/services/recordSheet'
 import { useFiltersStore } from '@/stores/filters'
 import { useWishesStore } from '@/stores/wishes'
-import { onMealAlertTap, onSeasonAlertTap, rescheduleSeasonAlerts, seasonNotifyChoice } from '@/services/seasonNotify'
+import { onMealAlertTap, onSeasonAlertTap, onTipAlertTap, rescheduleSeasonAlerts, seasonNotifyChoice } from '@/services/seasonNotify'
 import { mealNotifyOn, rescheduleMealAlerts } from '@/services/mealNotify'
+import { instantRequested, rescheduleTipAlerts, tipNotifyOn } from '@/services/tipNotify'
 import { tipPrefOf } from '@/services/tipPrefs'
-import { onPushTap, pushOn, startPush, uploadToken } from '@/services/push'
 import { applyTimeScope } from '@/services/timeScope'
 import LocationIntro from '@/components/LocationIntro.vue'
 import UpdateOverlay from '@/components/UpdateOverlay.vue'
@@ -74,19 +74,20 @@ watch(() => eats.rejected, (message) => {
 
 // 시즌 알림 예약은 폰에 받아 둔 목록을 따라간다. 목록이 바뀌면(내가 올리거나, 그룹 사람이 올린 것을 받아 오면) 다시 잡는다.
 let rescheduleTimer: ReturnType<typeof setTimeout> | undefined
-// 그룹 소식 알림(푸시)을 켠 기기는 시즌 알림도 서버가 보내므로, 같은 알림이 두 번 오지 않게 폰의 예약은 비운다.
-watch([() => wishes.wishes, seasonNotifyChoice, pushOn], () => {
+watch([() => wishes.wishes, seasonNotifyChoice], () => {
   clearTimeout(rescheduleTimer)
-  rescheduleTimer = setTimeout(() => { void rescheduleSeasonAlerts(pushOn.value ? [] : wishes.wishes) }, 1500)
+  rescheduleTimer = setTimeout(() => { void rescheduleSeasonAlerts(wishes.wishes) }, 1500)
 }, { deep: true })
-// 시즌 알림을 켜고 끄면 서버에도 알린다.
-watch(seasonNotifyChoice, () => { void uploadToken() })
 
-// 식사 알림 예약: 추천 설정(보이는 그룹)과 기록을 따라간다. 이미 기록한 시간대는 묻지 않는다.
+// 추천 알림·식사 알림 예약: 추천 설정(보이는 그룹)과 기록을 따라간다. 그 시간대에 이미 기록했으면 알리지 않는다.
 let mealTimer: ReturnType<typeof setTimeout> | undefined
-watch([() => groups.visible.map((g) => tipPrefOf(g.id)), () => eats.eats.map((e) => e.eatenAt), mealNotifyOn], ([prefs, times]) => {
+watch([() => groups.visible.map((g) => tipPrefOf(g.id)), () => eats.eats.map((e) => e.eatenAt), mealNotifyOn, tipNotifyOn], ([prefs, times]) => {
   clearTimeout(mealTimer)
-  mealTimer = setTimeout(() => { void rescheduleMealAlerts(prefs, times.map((t) => new Date(t))) }, 1500)
+  mealTimer = setTimeout(() => {
+    const eatenAt = times.map((t) => new Date(t))
+    void rescheduleMealAlerts(prefs, eatenAt)
+    void rescheduleTipAlerts(prefs, eatenAt)
+  }, 1500)
 }, { deep: true, immediate: true })
 
 watch(() => wishes.rejected, (message) => {
@@ -127,9 +128,7 @@ useBackButton(-1, () => {
 let urlListener: PluginListenerHandle | null = null
 let stopAlertTap = () => {}
 let stopMealTap = () => {}
-let stopPushTap = () => {}
-// 그룹 소식 알림: 로그인돼 있으면 앱을 켤 때 기기 토큰을 다시 올린다.
-watch(() => auth.user?.id, (id) => { if (id !== undefined) void startPush() }, { immediate: true })
+let stopTipTap = () => {}
 let lastHandledUrl = ''
 
 async function handleDeepLink(url: string) {
@@ -175,13 +174,12 @@ onMounted(async () => {
   }
   // 시즌 알림을 누르면 먹자 탭의 시즌먹자로 간다.
   try {
-    // 그룹 소식 알림(푸시)을 누르면 그 그룹의 먹자 목록을 보여 준다.
-    stopPushTap = await onPushTap((data) => {
-      if (data.open !== 'wish') return
-      if (data.groupId && groups.shown(data.groupId)) filters.scope = data.groupId
-      localStorage.setItem('oem_wish_tab', data.tab === 'season' ? 'season' : 'later')
-      void wishes.sync()
-      router.replace('/tabs/wish')
+    // 추천 알림을 누르면 홈에서 "지금 뭐 먹지?"를 연다(홈이 뜨고 기록을 읽을 때까지 기다렸다가 열린다).
+    stopTipTap = await onTipAlertTap(() => {
+      instantRequested.value = true
+      router.replace('/tabs/home')
+      // 기록이 하나도 없어 추천 버튼이 없는 화면이면 열 곳이 없다. 표시가 남아 나중에 불쑥 열리지 않게 지운다.
+      setTimeout(() => { instantRequested.value = false }, 10000)
     })
     // 식사 알림을 누르면 홈에서 기록 시트를 연다(위치로 "여기가 맞나요?"를 묻는다).
     stopMealTap = await onMealAlertTap(() => { router.replace('/tabs/home'); openRecord() })
@@ -198,7 +196,7 @@ onUnmounted(() => {
   void urlListener?.remove()
   stopAlertTap()
   stopMealTap()
-  stopPushTap()
+  stopTipTap()
 })
 </script>
 

@@ -10,8 +10,8 @@
   // 메뉴판 사진에서 메뉴 읽기(Workers AI). 무료 한도: 하루 10,000 뉴런(계정 전체. house-item 과 나눠 쓴다).
   "ai": { "binding": "AI" },
   "placement": { "mode": "smart" },
-  // 매달 1일 01:00 UTC = 한국 시간 오전 10시: 시즌 알림 푸시(src/lib/push.ts 의 sendSeasonPushes)
-  "triggers": { "crons": ["0 1 1 * *"] },
+  // 예약 작업은 쓰지 않는다(알림은 모두 폰이 스스로 띄운다). 빈 목록으로 두어야 전에 걸어 둔 예약이 지워진다.
+  "triggers": { "crons": [] },
   "vars": {
     "APP_ENV": "production",
     // https://localhost = 안드로이드 앱 WebView, capacitor://localhost = 아이폰 앱 WebView. 웹 버전을 배포하면 그 주소를 쉼표로 덧붙인다.

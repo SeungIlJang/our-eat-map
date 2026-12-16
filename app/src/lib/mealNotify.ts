@@ -19,7 +19,7 @@ const DAYS = 7
 export interface MealAlert { id: number; at: Date; time: TipTime }
 
 /** 그날 이 시간대에 알림을 받을 그룹이 하나라도 있는가. */
-function slotsFor(prefs: TipPref[], date: Date): Set<TipTime> {
+export function slotsFor(prefs: TipPref[], date: Date): Set<TipTime> {
   const weekend = date.getDay() === 0 || date.getDay() === 6
   const out = new Set<TipTime>()
   for (const pref of prefs) {
@@ -32,7 +32,7 @@ function slotsFor(prefs: TipPref[], date: Date): Set<TipTime> {
 }
 
 /** 그 시간대에 이미 기록한 것이 있는가(있으면 묻지 않는다). */
-const recorded = (eatenAt: Date[], date: Date, time: TipTime) => {
+export const recorded = (eatenAt: Date[], date: Date, time: TipTime) => {
   const slot = TIP_TIMES.find((t) => t.value === time)!
   return eatenAt.some((d) => d.toDateString() === date.toDateString() && d.getHours() >= slot.from && d.getHours() < slot.to)
 }

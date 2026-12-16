@@ -6,7 +6,6 @@ import { ApiError, invalid, notFoundError, ok, readBody } from '../lib/http.ts'
 import { UUID } from '../lib/validate.ts'
 import { monthsFromText, monthsToText, parseWish } from '../lib/wishes.ts'
 import { myGroupIds } from './groups.ts'
-import { pushToGroup, wishPush } from '../lib/push.ts'
 
 const MAX_PER_GROUP = 300
 
@@ -66,14 +65,6 @@ export function registerWishRoutes(app: App) {
     // 지도 위치는 보냈을 때만 바꾼다(위치를 모르는 예전 앱이 고쳐도 지워지지 않게).
     if (wish.spot !== undefined) await c.env.DB.prepare('UPDATE wishes SET lat = ?, lng = ? WHERE id = ?').bind(wish.spot?.lat ?? null, wish.spot?.lng ?? null, id).run()
     const row = await c.env.DB.prepare(`${WISH_SELECT} WHERE w.id = ?`).bind(id).first<Row>()
-    // 새로 올린 것만 같은 그룹의 다른 사람에게 알린다(고치기·먹음 표시는 알리지 않는다). 응답은 기다리지 않고 먼저 보낸다.
-    if (isNew && !wish.doneAt) {
-      const notify = (async () => {
-        const names = await c.env.DB.prepare('SELECT (SELECT name FROM groups WHERE id = ?) AS group_name, (SELECT name FROM users WHERE id = ?) AS user_name').bind(groupId, userId).first<Row>()
-        await pushToGroup(c.env, groupId, userId, wishPush({ groupId, groupName: names?.group_name ?? '', userName: names?.user_name ?? '', title: wish.title, placeName: wish.placeName, kind: wish.kind }))
-      })()
-      try { c.executionCtx.waitUntil(notify) } catch { await notify }
-    }
     return c.json(ok(wishJson(row!)))
   })
 
