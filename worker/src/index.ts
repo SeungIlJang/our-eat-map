@@ -14,6 +14,8 @@ import { registerLegalRoutes } from './routes/legal.ts'
 import { registerMenuRoutes } from './routes/menus.ts'
 import { registerCardImportRoutes } from './routes/cardImport.ts'
 import { registerWeatherRoutes } from './routes/weather.ts'
+import { registerPushRoutes } from './routes/push.ts'
+import { sendSeasonPushes } from './lib/push.ts'
 
 const app = new Hono<AppEnv>()
 
@@ -62,6 +64,7 @@ registerInviteRoutes(app)
 registerWishRoutes(app)
 registerCardImportRoutes(app)
 registerWeatherRoutes(app)
+registerPushRoutes(app)
 
 app.onError((error, c) => {
   if (error instanceof ApiError) return c.json(fail(error.message, error.code), error.status)
@@ -69,4 +72,8 @@ app.onError((error, c) => {
   return c.json(fail('서버 오류가 발생했습니다.', 'INTERNAL_ERROR'), 500)
 })
 app.notFound((c) => c.json(fail('요청한 API를 찾을 수 없습니다.', 'NOT_FOUND'), 404))
-export default app
+// 예약 작업(wrangler.jsonc 의 triggers.crons): 매달 1일 오전 10시(한국 시간)에 시즌 알림을 보낸다.
+export default {
+  fetch: app.fetch,
+  scheduled: (event: ScheduledController, env: AppEnv['Bindings'], ctx: ExecutionContext) => { ctx.waitUntil(sendSeasonPushes(env, new Date(event.scheduledTime))) },
+}

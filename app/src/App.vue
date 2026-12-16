@@ -16,6 +16,7 @@ import { useWishesStore } from '@/stores/wishes'
 import { onMealAlertTap, onSeasonAlertTap, rescheduleSeasonAlerts, seasonNotifyChoice } from '@/services/seasonNotify'
 import { mealNotifyOn, rescheduleMealAlerts } from '@/services/mealNotify'
 import { tipPrefOf } from '@/services/tipPrefs'
+import { onPushTap, pushOn, startPush, uploadToken } from '@/services/push'
 import { applyTimeScope } from '@/services/timeScope'
 import LocationIntro from '@/components/LocationIntro.vue'
 import UpdateOverlay from '@/components/UpdateOverlay.vue'
@@ -73,10 +74,13 @@ watch(() => eats.rejected, (message) => {
 
 // 시즌 알림 예약은 폰에 받아 둔 목록을 따라간다. 목록이 바뀌면(내가 올리거나, 그룹 사람이 올린 것을 받아 오면) 다시 잡는다.
 let rescheduleTimer: ReturnType<typeof setTimeout> | undefined
-watch([() => wishes.wishes, seasonNotifyChoice], () => {
+// 그룹 소식 알림(푸시)을 켠 기기는 시즌 알림도 서버가 보내므로, 같은 알림이 두 번 오지 않게 폰의 예약은 비운다.
+watch([() => wishes.wishes, seasonNotifyChoice, pushOn], () => {
   clearTimeout(rescheduleTimer)
-  rescheduleTimer = setTimeout(() => { void rescheduleSeasonAlerts(wishes.wishes) }, 1500)
+  rescheduleTimer = setTimeout(() => { void rescheduleSeasonAlerts(pushOn.value ? [] : wishes.wishes) }, 1500)
 }, { deep: true })
+// 시즌 알림을 켜고 끄면 서버에도 알린다.
+watch(seasonNotifyChoice, () => { void uploadToken() })
 
 // 식사 알림 예약: 추천 설정(보이는 그룹)과 기록을 따라간다. 이미 기록한 시간대는 묻지 않는다.
 let mealTimer: ReturnType<typeof setTimeout> | undefined
@@ -123,6 +127,9 @@ useBackButton(-1, () => {
 let urlListener: PluginListenerHandle | null = null
 let stopAlertTap = () => {}
 let stopMealTap = () => {}
+let stopPushTap = () => {}
+// 그룹 소식 알림: 로그인돼 있으면 앱을 켤 때 기기 토큰을 다시 올린다.
+watch(() => auth.user?.id, (id) => { if (id !== undefined) void startPush() }, { immediate: true })
 let lastHandledUrl = ''
 
 async function handleDeepLink(url: string) {
@@ -168,6 +175,14 @@ onMounted(async () => {
   }
   // 시즌 알림을 누르면 먹자 탭의 시즌먹자로 간다.
   try {
+    // 그룹 소식 알림(푸시)을 누르면 그 그룹의 먹자 목록을 보여 준다.
+    stopPushTap = await onPushTap((data) => {
+      if (data.open !== 'wish') return
+      if (data.groupId && groups.shown(data.groupId)) filters.scope = data.groupId
+      localStorage.setItem('oem_wish_tab', data.tab === 'season' ? 'season' : 'later')
+      void wishes.sync()
+      router.replace('/tabs/wish')
+    })
     // 식사 알림을 누르면 홈에서 기록 시트를 연다(위치로 "여기가 맞나요?"를 묻는다).
     stopMealTap = await onMealAlertTap(() => { router.replace('/tabs/home'); openRecord() })
     stopAlertTap = await onSeasonAlertTap(() => { localStorage.setItem('oem_wish_tab', 'season'); router.replace('/tabs/wish') })
@@ -183,6 +198,7 @@ onUnmounted(() => {
   void urlListener?.remove()
   stopAlertTap()
   stopMealTap()
+  stopPushTap()
 })
 </script>
 
