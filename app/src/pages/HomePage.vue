@@ -5,7 +5,7 @@ import { computed, onMounted, ref, watch } from 'vue'
 import {
   IonButton, IonButtons, IonContent, IonHeader, IonIcon, IonPage, IonRefresher, IonRefresherContent, IonSkeletonText, IonTitle, IonToolbar,
 } from '@ionic/vue'
-import { chevronForward, settingsOutline, star } from 'ionicons/icons'
+import { chevronForward, notificationsOffOutline, notificationsOutline, settingsOutline, star } from 'ionicons/icons'
 import { api } from '@/api'
 import { relativeDay } from '@/lib/datetime'
 import { findVisited, formatDistance, visitedPlaces } from '@/lib/places'
@@ -26,6 +26,10 @@ import InstantPick from '@/components/InstantPick.vue'
 import TodayPick from '@/components/TodayPick.vue'
 import { decideToday } from '@/services/todayPick'
 import CoachTip from '@/components/CoachTip.vue'
+import AlertsSheet from '@/components/AlertsSheet.vue'
+import { mealNotifyOn } from '@/services/mealNotify'
+import { tipNotifyOn } from '@/services/tipNotify'
+import { seasonNotifyChoice } from '@/services/seasonNotify'
 import { useWishesStore } from '@/stores/wishes'
 import { useScope } from '@/services/scope'
 import { useFiltersStore } from '@/stores/filters'
@@ -34,6 +38,10 @@ import { PLACE_TYPES, PLACE_TYPE_LABEL, type Candidate } from '@/types'
 const store = useEatsStore()
 const filters = useFiltersStore()
 const { group, scopedEats } = useScope()
+
+// 종 아이콘: 켜 둔 알림이 앞으로 언제 울리는지 본다. 하나도 켜지 않았으면 꺼진 종으로 보인다.
+const alertsOpen = ref(false)
+const anyAlertOn = computed(() => tipNotifyOn.value || mealNotifyOn.value || seasonNotifyChoice.value === 'on')
 
 const PERIODS: Period[] = ['month', '3months', 'all']
 const SORTS: { value: RankSort; label: string }[] = [{ value: 'count', label: '횟수' }, { value: 'rating', label: '별점' }, { value: 'recent', label: '최근' }]
@@ -131,10 +139,13 @@ const rating = (value: number | null) => (value === null ? null : value.toFixed(
         <!-- 제목 옆 버전: 지금 폰에 적용된 화면이 어느 것인지(OTA 가 들어왔는지) 바로 보이게 한다. -->
         <ion-title>모두의 먹지도 <span class="version">{{ versionLabel(APP_VERSION, BUILD_ID) }}</span></ion-title>
         <ion-buttons slot="end">
+          <ion-button aria-label="알림 확인" @click="alertsOpen = true"><ion-icon slot="icon-only" :icon="anyAlertOn ? notificationsOutline : notificationsOffOutline" /></ion-button>
           <ion-button router-link="/settings" aria-label="설정"><ion-icon slot="icon-only" :icon="settingsOutline" /></ion-button>
         </ion-buttons>
       </ion-toolbar>
     </ion-header>
+
+    <AlertsSheet :open="alertsOpen" @close="alertsOpen = false" />
 
     <ion-content>
       <ion-refresher slot="fixed" @ion-refresh="refresh"><ion-refresher-content /></ion-refresher>
