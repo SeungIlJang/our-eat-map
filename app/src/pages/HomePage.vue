@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { APP_VERSION, BUILD_ID } from '@/services/liveUpdate'
-import { versionLabel } from '@/lib/liveUpdate'
+import { BUILD_ID } from '@/services/liveUpdate'
+import { buildLabel } from '@/lib/liveUpdate'
 import { computed, onMounted, ref, watch } from 'vue'
 import {
   IonButton, IonButtons, IonContent, IonHeader, IonIcon, IonPage, IonRefresher, IonRefresherContent, IonSkeletonText, IonTitle, IonToolbar,
@@ -137,8 +137,9 @@ const rating = (value: number | null) => (value === null ? null : value.toFixed(
   <ion-page>
     <ion-header class="ion-no-border">
       <ion-toolbar>
-        <!-- 제목 옆 버전: 지금 폰에 적용된 화면이 어느 것인지(OTA 가 들어왔는지) 바로 보이게 한다. -->
-        <ion-title>모두의 먹지도 <span class="version">{{ versionLabel(APP_VERSION, BUILD_ID) }}</span></ion-title>
+        <!-- 제목 옆 버전: 지금 폰에 적용된 화면이 어느 것인지(OTA 가 들어왔는지) 바로 보이게 한다.
+             아이콘이 둘이라 좁은 폰에서 잘리지 않게 만든 날짜·시각만 적는다(버전 번호까지는 설정에 있다). -->
+        <ion-title>모두의 먹지도 <span class="version">{{ buildLabel(BUILD_ID) }}</span></ion-title>
         <ion-buttons slot="end">
           <ion-button aria-label="알림 확인" @click="alertsOpen = true"><ion-icon slot="icon-only" :icon="anyAlertOn ? notificationsOutline : notificationsOffOutline" /></ion-button>
           <ion-button router-link="/settings" aria-label="설정"><ion-icon slot="icon-only" :icon="settingsOutline" /></ion-button>
