@@ -19,6 +19,7 @@ import { useEatsStore } from '@/stores/eats'
 import { useFiltersStore } from '@/stores/filters'
 import { useGroupsStore } from '@/stores/groups'
 import CoachTip from '@/components/CoachTip.vue'
+import { secondAnchor } from '@/lib/secondPick'
 import { PLACE_TYPES, PLACE_TYPE_LABEL, type Candidate, type Eat, type LatLng, type Place, type PlaceType } from '@/types'
 
 const auth = useAuthStore()
@@ -401,7 +402,7 @@ function save() {
   closeRecord()
   if (before) notifyEdited(before)
   else if (placeOnMap) showOnMap(place.id) // 지도에서 자리를 정하기로 했으면 바로 지도로 간다
-  else void notifySaved(place, isNewPlace)
+  else void notifySaved(place, isNewPlace, !!secondAnchor([eat], new Date()))
 }
 
 function remove() {

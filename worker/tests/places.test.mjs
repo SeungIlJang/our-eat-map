@@ -126,3 +126,31 @@ test('공공데이터 응답 변환: 편의점 소분류는 편의점 유형', (
   const c = publicToCandidate({ bizesId: 'MA2', bizesNm: '지에스25강남', brchNm: '본점', indsMclsNm: '종합 소매', indsSclsNm: '편의점', indsSclsCd: 'G20405', lon: 127.0, lat: 37.5 }, origin)
   assert.equal(c.type, 'convenience')
 })
+
+// ── 2차 추천 ──
+import { categoryLeaf, pickSecond, secondKindOf } from '../src/lib/places.ts'
+
+test('2차 추천: 카카오 분류로 술집·디저트·카페를 가린다', () => {
+  assert.equal(secondKindOf('음식점 > 술집 > 호프,요리주점'), 'bar')
+  assert.equal(secondKindOf('음식점 > 간식 > 제과,베이커리'), 'dessert')
+  assert.equal(secondKindOf('음식점 > 카페 > 커피전문점 > 스타벅스'), 'cafe')
+  assert.equal(secondKindOf('음식점 > 한식 > 국밥'), null)
+  assert.equal(categoryLeaf('음식점 > 술집 > 호프,요리주점'), '호프,요리주점')
+})
+
+test('2차 추천: 종류에 맞는 것만, 같은 가게는 한 번, 가까운 순', () => {
+  const doc = (id, name, category, distance) => ({ id, place_name: name, category_name: category, x: '127.0', y: '37.5', distance: String(distance) })
+  const docs = [
+    doc('1', '먼 호프', '음식점 > 술집 > 호프,요리주점', 400),
+    doc('2', '국밥집', '음식점 > 한식 > 국밥', 50),
+    doc('3', '가까운 이자카야', '음식점 > 술집 > 일본식주점', 120),
+    doc('3', '가까운 이자카야', '음식점 > 술집 > 일본식주점', 120),
+    doc('4', '너무 먼 바', '음식점 > 술집 > 칵테일바', 900),
+    doc('5', '빵집', '음식점 > 간식 > 제과,베이커리', 80),
+  ]
+  const origin = { lat: 37.5, lng: 127.0 }
+  assert.deepEqual(pickSecond(docs, 'bar', origin, 500).map((c) => c.name), ['가까운 이자카야', '먼 호프'])
+  assert.equal(pickSecond(docs, 'bar', origin, 500)[0].category, '일본식주점')
+  assert.deepEqual(pickSecond(docs, 'dessert', origin, 500).map((c) => c.name), ['빵집'])
+  assert.deepEqual(pickSecond(docs, 'cafe', origin, 500).map((c) => c.name), ['빵집']) // 카페는 디저트 분류도 함께
+})

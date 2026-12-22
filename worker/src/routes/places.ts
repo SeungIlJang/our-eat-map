@@ -2,8 +2,8 @@ import type { App, Row } from '../types.ts'
 import { ApiError, invalid, notFoundError, ok, readBody } from '../lib/http.ts'
 import { placeJson } from './eats.ts'
 import {
-  distanceMeters, kakaoCategory, kakaoKeyword, mergeCandidates, publicInRadius, validCoord,
-  type Candidate,
+  SECOND_KINDS, distanceMeters, kakaoCategory, kakaoKeyword, kakaoSecond, mergeCandidates, publicInRadius, validCoord,
+  type Candidate, type SecondKind,
 } from '../lib/places.ts'
 
 const readOrigin = (c: any) => {
@@ -60,6 +60,21 @@ export function registerPlaceRoutes(app: App) {
       candidates: mergeCandidates(customItems, pub.items, [...fd.items, ...ce.items, ...cs.items]),
       sources: { public: pub.status, kakao: kakaoStatus },
     }))
+  })
+
+  /**
+   * 2차 추천: 방금 식사한 곳 주변(걸어갈 거리)의 카페·술집·디저트. 카카오 결과를 저장하지 않고 그대로 내려보낸다.
+   * 영업 중인지는 알 수 없다(카카오 검색이 영업시간을 주지 않는다).
+   */
+  app.get('/api/v1/places/second', async (c) => {
+    const origin = readOrigin(c)
+    if (!origin) throw invalid('위치가 올바르지 않습니다.')
+    const kind = String(c.req.query('kind') ?? '') as SecondKind
+    if (!SECOND_KINDS.includes(kind)) throw invalid('종류가 올바르지 않습니다.')
+    const radius = Math.min(Math.max(Number(c.req.query('radius')) || 500, 100), 1000)
+    const kakaoKey = c.env.KAKAO_REST_API_KEY
+    const found = await settle('kakao', kakaoKey ? kakaoSecond(kakaoKey, kind, origin.lat, origin.lng, radius) : null)
+    return c.json(ok({ candidates: found.items, sources: { kakao: found.status } }))
   })
 
   /**

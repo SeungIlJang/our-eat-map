@@ -61,6 +61,8 @@ export const api = {
   eats: () => request<Eat[]>('GET', '/eats'),
   putEat: (id: string, payload: EatPayload) => request<Eat>('PUT', `/eats/${id}`, payload),
   deleteEat: (id: string) => request<null>('DELETE', `/eats/${id}`),
+  /** 2차 추천: 이 위치 주변의 카페·술집·디저트. */
+  second: (pos: LatLng, kind: 'cafe' | 'bar' | 'dessert', radius = 500) => request<{ candidates: (Candidate & { category?: string })[] }>('GET', `/places/second?kind=${kind}&radius=${radius}${at(pos)}`),
   nearby: (pos: LatLng, radius = 300) => request<CandidateResult>('GET', `/places/nearby?radius=${radius}${at(pos)}`),
   groups: () => request<Group[]>('GET', '/groups'),
   createGroup: (name: string) => request<Group>('POST', '/groups', { name }),

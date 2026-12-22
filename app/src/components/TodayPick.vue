@@ -3,7 +3,7 @@
 // 먹은 뒤 여기서 "먹었어요"를 눌러 기록한다. 날이 바뀌면 사라진다(기록은 생기지 않는다).
 import { computed } from 'vue'
 import { onIonViewWillEnter } from '@ionic/vue'
-import { notifyInfo, openRecordFor, recordAgain, showOnMap } from '@/services/recordSheet'
+import { notifyInfo, openRecordFor, openRecordWith, recordAgain, showOnMap } from '@/services/recordSheet'
 import { clearTodayPick, refreshTodayPick, todayPick } from '@/services/todayPick'
 import { markEaten } from '@/services/wishActions'
 import { useGroupsStore } from '@/stores/groups'
@@ -32,7 +32,8 @@ function ate() {
   if (p.place) {
     recordAgain(p.place, p.menu ? [p.menu] : [], p.groupId)
     if (wish && !wish.doneAt) useWishesStore().save({ ...wish, doneAt: new Date().toISOString() })
-  } else if (wish) markEaten(wish)
+  } else if (p.candidate) openRecordWith(p.candidate) // 처음 가는 가게: 그 가게가 골라진 채로 기록 화면을 연다
+  else if (wish) markEaten(wish)
   else {
     openRecordFor(p.menu ? [p.menu] : [p.title])
     void notifyInfo(`${p.title}, 어디서 드셨는지만 골라 주세요. 메뉴는 넣어 두었어요.`)
@@ -45,7 +46,7 @@ function toMap() {
 
 <template>
   <section v-if="pick" class="card today" aria-label="오늘 먹기로 한 곳">
-    <h2>{{ pick.place ? '오늘 먹기로 한 곳' : '오늘 먹기로 한 것' }}</h2>
+    <h2>{{ pick.place || pick.candidate ? '오늘 먹기로 한 곳' : '오늘 먹기로 한 것' }}</h2>
     <strong class="title">{{ pick.title }}</strong>
     <span v-if="sub" class="muted">{{ sub }}</span>
     <div class="actions">

@@ -24,6 +24,7 @@ import ScopeChips from '@/components/ScopeChips.vue'
 import WishHome from '@/components/WishHome.vue'
 import InstantPick from '@/components/InstantPick.vue'
 import TodayPick from '@/components/TodayPick.vue'
+import SecondPick from '@/components/SecondPick.vue'
 import { decideToday } from '@/services/todayPick'
 import CoachTip from '@/components/CoachTip.vue'
 import AlertsSheet from '@/components/AlertsSheet.vue'
@@ -165,6 +166,8 @@ const rating = (value: number | null) => (value === null ? null : value.toFixed(
 
         <!-- 오늘 먹기로 한 곳: 추천에서 정해 둔 것. 먹은 뒤 여기서 기록한다. -->
         <TodayPick />
+        <!-- 2차 추천: 방금 식사를 기록했을 때만 나온다. -->
+        <SecondPick />
 
         <!-- 2. 먹자: 지금 먹을 철 · 담에먹자 -->
         <WishHome />

@@ -5,6 +5,7 @@ import { useAuthStore } from '@/stores/auth'
 import { useEatsStore } from '@/stores/eats'
 import { useGroupsStore } from '@/stores/groups'
 import { groupForPlace } from '@/services/scope'
+import { secondRequested } from '@/services/secondPick'
 import type { Candidate, Eat, Place } from '@/types'
 
 export const recordSheet = reactive<{ open: boolean; place: Place | null; candidate: Candidate | null; eat: Eat | null; menus: string[] }>(
@@ -116,8 +117,10 @@ export function recordAgain(place: Place, menus: string[] = [], inGroup?: string
  *  - "하나 더": 같은 곳에서 다른 것도 먹었을 때(시장처럼 여러 가지를 먹는 곳) 바로 이어서 기록한다.
  *  - 처음 기록한 곳이면 지도에서 바로 확인하거나(좌표 있음) 자리를 정할 수 있게(좌표 없음) 한다.
  */
-export function notifySaved(place: Place, isNewPlace: boolean) {
+export function notifySaved(place: Place, isNewPlace: boolean, offerSecond = false) {
   const buttons = [{ text: '하나 더', handler: () => { openRecordAt(place) } }]
+  // 방금 먹은 곳이면 2차를 권한다(처음 기록한 곳은 지도 확인이 먼저라 홈에서 권한다).
+  if (offerSecond && !isNewPlace) buttons.push({ text: '2차 추천', handler: () => { secondRequested.value = true; navigate('/tabs/home') } })
   if (isNewPlace) buttons.push({ text: place.lat === null ? '위치 지정' : '지도에서 보기', handler: () => { showOnMap(place.id) } })
   return present({ message: `${place.name} 기록했어요`, buttons })
 }

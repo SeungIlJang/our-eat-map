@@ -193,6 +193,48 @@ export const kakaoKeyword = async (key: string, query: string, origin?: { lat: n
   return docs.map((d) => kakaoToCandidate(d, origin)).filter((v): v is Candidate => v !== null)
 }
 
+// ── 2차 추천: 식사한 곳 주변의 카페·술집·디저트 ─────────────────
+
+export type SecondKind = 'cafe' | 'bar' | 'dessert'
+export const SECOND_KINDS: SecondKind[] = ['cafe', 'bar', 'dessert']
+/** 카카오 분류 글자("음식점 > 술집 > 호프,요리주점")로 2차 종류를 가린다. 우리 장소 유형에는 술집·디저트가 따로 없다. */
+export function secondKindOf(categoryName: string): SecondKind | null {
+  if (/술집/.test(categoryName)) return 'bar'
+  if (/디저트|베이커리|제과|아이스크림|빙수|도넛|케이크|와플|마카롱|떡카페/.test(categoryName)) return 'dessert'
+  if (/카페|커피/.test(categoryName)) return 'cafe'
+  return null
+}
+/** 분류의 마지막 마디만("호프,요리주점"). 목록에 한 줄로 보여 준다. */
+export const categoryLeaf = (categoryName: string) => categoryName.split('>').pop()?.trim() ?? ''
+
+export type SecondCandidate = Candidate & { category: string }
+
+/** 종류에 맞는 것만 남기고, 같은 가게는 한 번만, 가까운 순으로. 카페는 카페 분류 전체(디저트 카페 포함)를 보여 준다. */
+export function pickSecond(docs: Record<string, any>[], kind: SecondKind, origin: { lat: number; lng: number }, radius: number): SecondCandidate[] {
+  const seen = new Set<string>()
+  const out: SecondCandidate[] = []
+  for (const doc of docs) {
+    const category = String(doc.category_name ?? '')
+    const found = secondKindOf(category)
+    if (kind === 'cafe' ? found !== 'cafe' && found !== 'dessert' : found !== kind) continue
+    const candidate = kakaoToCandidate(doc, origin)
+    if (!candidate || seen.has(candidate.kakaoPlaceId!) || (candidate.distance ?? 0) > radius) continue
+    seen.add(candidate.kakaoPlaceId!)
+    out.push({ ...candidate, category: categoryLeaf(category) })
+  }
+  return out.sort((a, b) => (a.distance ?? Infinity) - (b.distance ?? Infinity))
+}
+
+export const kakaoSecond = async (key: string, kind: SecondKind, lat: number, lng: number, radius: number) => {
+  const near = { x: String(lng), y: String(lat), radius: String(radius), sort: 'distance', size: '15' }
+  const searches = kind === 'cafe'
+    ? [kakaoFetch(key, 'category.json', { category_group_code: 'CE7', ...near })]
+    : kind === 'bar'
+      ? [kakaoFetch(key, 'keyword.json', { query: '술집', category_group_code: 'FD6', ...near })]
+      : [kakaoFetch(key, 'keyword.json', { query: '디저트', ...near }), kakaoFetch(key, 'keyword.json', { query: '베이커리', ...near })]
+  return pickSecond((await Promise.all(searches)).flat(), kind, { lat, lng }, radius)
+}
+
 /** 카드 내역 가져오기용 키워드 검색: 기준 위치 근처만(near) 또는 전국. 전국에 몇 곳인지(total)도 돌려준다. */
 export const kakaoKeywordCount = async (key: string, query: string, near?: { lat: number; lng: number; radius: number }) => {
   const url = new URL('https://dapi.kakao.com/v2/local/search/keyword.json')
