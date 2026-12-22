@@ -19,6 +19,7 @@ import { instantRequested, rescheduleTipAlerts, tipNotifyOn } from '@/services/t
 import { tipPrefOf } from '@/services/tipPrefs'
 import { applyTimeScope } from '@/services/timeScope'
 import LocationIntro from '@/components/LocationIntro.vue'
+import GuideIntro from '@/components/GuideIntro.vue'
 import UpdateOverlay from '@/components/UpdateOverlay.vue'
 
 const ionRouter = useIonRouter()
@@ -205,6 +206,8 @@ onUnmounted(() => {
     <ion-router-outlet />
     <!-- 위치 안내는 홈·기록 시트·설정 어디서든 띄우므로 앱에 하나만 둔다. -->
     <LocationIntro />
+    <!-- 첫 실행 소개. 사용법 페이지에서도 다시 띄운다. -->
+    <GuideIntro />
     <!-- 켤 때 새 버전이 있으면 받는 동안 화면을 덮는다. -->
     <UpdateOverlay />
   </ion-app>

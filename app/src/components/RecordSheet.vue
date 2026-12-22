@@ -512,6 +512,7 @@ const rowMeta = (row: Row) => [PLACE_TYPE_LABEL[row.type], formatDistance(row.di
       <div v-if="hereRow" class="here" role="group" aria-label="여기가 맞나요?">
         <p class="here-name">{{ hereRow.name }}<span v-if="hereRow.visited" class="badge">가본 곳</span></p>
         <p class="muted">{{ rowMeta(hereRow) }} · 여기가 맞나요?</p>
+        <CoachTip id="record-here">지금 위치에서 가장 가까운 가게예요. <strong>맞아요</strong>를 누르면 검색 없이 바로 기록해요.</CoachTip>
         <div class="here-actions">
           <ion-button fill="outline" @click="hereDismissed = true">아니에요</ion-button>
           <ion-button class="grow" @click="choose(hereRow)">맞아요</ion-button>

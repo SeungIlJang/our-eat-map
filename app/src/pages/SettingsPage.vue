@@ -89,6 +89,14 @@ async function deleteAccount() {
 
         <div class="card row">
           <div class="grow">
+            <div class="label">사용법</div>
+            <div class="muted">기록하기, 추천받기, 같이 쓰기를 상황별로 알려드려요.</div>
+          </div>
+          <ion-button fill="outline" router-link="/guide">보기</ion-button>
+        </div>
+
+        <div class="card row">
+          <div class="grow">
             <div class="label">위치</div>
             <div class="muted">{{ locationChoice === 'allowed' ? '기록할 때 주변 가게를 먼저 보여드려요.' : '꺼져 있어요. 검색과 직접 입력으로 기록할 수 있어요.' }}</div>
           </div>

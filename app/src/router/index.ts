@@ -24,6 +24,7 @@ const routes: RouteRecordRaw[] = [
   // 초대 링크. 코드를 기억해 두고(로그인 전이면 로그인 뒤에) 그룹 탭에서 참여 처리한다.
   { path: '/join/:code', redirect: (to) => { setPendingInvite(String(to.params.code)); return '/tabs/groups' } },
   { path: '/settings', component: () => import('@/pages/SettingsPage.vue') },
+  { path: '/guide', component: () => import('@/pages/GuidePage.vue') },
 ]
 
 const router = createRouter({ history: createWebHistory(), routes })

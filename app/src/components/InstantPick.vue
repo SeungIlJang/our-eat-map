@@ -11,6 +11,7 @@ import type { LatLng } from '@/types'
 import { showOnMap } from '@/services/recordSheet'
 import { decideToday } from '@/services/todayPick'
 import { instantRequested } from '@/services/tipNotify'
+import CoachTip from '@/components/CoachTip.vue'
 import { useScope } from '@/services/scope'
 import { useScopedWishes } from '@/services/wishActions'
 import { useGroupsStore } from '@/stores/groups'
@@ -96,6 +97,7 @@ function toMap() {
           <span class="reason">{{ pick.reason }}</span>
           <span v-if="pick.sub" class="muted">{{ pick.sub }}</span>
         </div>
+        <CoachTip id="instant-decide">정하면 홈 맨 위에 남아요. 기록은 <strong>먹은 뒤</strong> 거기서 “먹었어요”를 눌러요.</CoachTip>
         <ion-button expand="block" size="large" @click="decide">{{ pick.place ? '여기로 정했어요' : '이걸로 정했어요' }}</ion-button>
         <div class="row">
           <ion-button v-if="picks.length > 1" fill="outline" @click="next"><ion-icon slot="start" :icon="refreshOutline" />다른 추천</ion-button>
