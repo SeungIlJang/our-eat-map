@@ -19,6 +19,7 @@ import { useEatsStore } from '@/stores/eats'
 import { useFiltersStore } from '@/stores/filters'
 import { useGroupsStore } from '@/stores/groups'
 import CoachTip from '@/components/CoachTip.vue'
+import PlacePicker from '@/components/PlacePicker.vue'
 import { secondAnchor } from '@/lib/secondPick'
 import { PLACE_TYPES, PLACE_TYPE_LABEL, type Candidate, type Eat, type LatLng, type Place, type PlaceType } from '@/types'
 
@@ -170,10 +171,29 @@ const placeMenuCounts = computed(() => (chosenPlace.value ? menuCounts(store.eat
 const menuCountOf = computed(() => new Map(placeMenuCounts.value.map((m) => [m.name, m.count])))
 const menuChips = computed(() => [...new Set([...placeMenuCounts.value.map((m) => m.name), ...menus.value])])
 
-// 직접 등록하는 새 장소의 자리: 지금 있는 곳(기본) 또는 저장한 뒤 지도에서 정하기.
+// 직접 등록하는 새 장소의 자리: 지금 있는 곳(기본) 또는 지도에서 정하기. 지도에서는 저장하기 전에 고른다.
 // 지도에서 길게 눌러 온 경우(자리가 이미 정해짐)에는 묻지 않는다.
 const positionMode = ref<'here' | 'map'>('here')
 const askPosition = computed(() => !!chosenCandidate.value && chosenCandidate.value.source === 'custom' && chosenCandidate.value.lat === null)
+/** 지도에서 고른 자리. 아직 안 골랐으면 null(저장을 누르면 먼저 고르게 한다). */
+const pickedSpot = ref<LatLng | null>(null)
+const spotPicker = ref(false)
+let saveAfterPick = false
+const DEFAULT_SPOT: LatLng = { lat: 37.5665, lng: 126.978 } // 위치를 모를 때 지도를 여는 곳: 서울시청
+const pickerStart = computed<LatLng>(() => pickedSpot.value ?? freshPosition.value ?? lastPosition.value ?? DEFAULT_SPOT)
+function chooseOnMap() {
+  positionMode.value = 'map'
+  spotPicker.value = true
+}
+function spotPicked(spot: LatLng) {
+  pickedSpot.value = spot
+  spotPicker.value = false
+  if (saveAfterPick) { saveAfterPick = false; save() }
+}
+function spotPickerClosed() {
+  spotPicker.value = false
+  saveAfterPick = false
+}
 /** 새 메뉴를 적는 동안 보여 주는 자동완성(내가 적었던 모든 메뉴에서). */
 // ── 가게 메뉴(메뉴판 사진에서 읽은 것) ──
 // 메뉴판을 읽은 가게에는 "메뉴 선택" 버튼이 생기고, 누르면 그 가게의 메뉴를 눌러서 고른다.
@@ -285,6 +305,7 @@ function resetDetail() {
   memo.value = ''
   groupId.value = defaultGroup()
   positionMode.value = lastPosition.value ? 'here' : 'map'
+  pickedSpot.value = null
 }
 
 function choose(row: Row) {
@@ -371,6 +392,8 @@ function save() {
   let payload: PlacePayload
   const isNewPlace = !chosenPlace.value
   const placeOnMap = askPosition.value && positionMode.value === 'map'
+  // 지도에서 정하기로 했는데 아직 자리를 안 골랐으면, 먼저 지도에서 고르고 이어서 저장한다.
+  if (placeOnMap && !pickedSpot.value) { saveAfterPick = true; spotPicker.value = true; return }
   let typeChanged = false
   if (chosenPlace.value) {
     // 이미 등록한 곳의 유형을 바꿨으면 그 장소 자체를 고친다(이 장소의 다른 기록에도 반영된다).
@@ -378,7 +401,7 @@ function save() {
     place = typeChanged ? { ...chosenPlace.value, type: type.value } : chosenPlace.value
     payload = { id: place.id, name: place.name, type: place.type, ...(typeChanged ? { setType: true } : {}) }
   } else {
-    const built = placeFromCandidate({ ...chosenCandidate.value!, type: type.value }, name.value.trim(), placeOnMap ? null : lastPosition.value)
+    const built = placeFromCandidate({ ...chosenCandidate.value!, type: type.value, ...(placeOnMap ? pickedSpot.value! : {}) }, name.value.trim(), placeOnMap ? null : lastPosition.value)
     place = built.place
     payload = built.payload
   }
@@ -401,14 +424,13 @@ function save() {
   groups.use(eat.groupId)
   closeRecord()
   if (before) notifyEdited(before)
-  else if (placeOnMap) showOnMap(place.id) // 지도에서 자리를 정하기로 했으면 바로 지도로 간다
   else void notifySaved(place, isNewPlace, !!secondAnchor([eat], new Date()))
 }
 
-function remove() {
+async function remove() {
   if (!editing.value) return
-  removeWithUndo(editing.value)
-  closeRecord()
+  // 묻는 창에서 취소하면 고치던 시트를 그대로 둔다.
+  if (await removeWithUndo(editing.value)) closeRecord()
 }
 
 // 시트가 열릴 때마다 상태를 새로 잡는다.
@@ -560,9 +582,9 @@ const rowMeta = (row: Row) => [PLACE_TYPE_LABEL[row.type], formatDistance(row.di
             <span class="label">지도에 표시할 자리</span>
             <div class="chips">
               <button v-if="lastPosition" class="chip" :class="{ on: positionMode === 'here' }" :aria-pressed="positionMode === 'here'" @click="positionMode = 'here'">지금 있는 곳</button>
-              <button class="chip" :class="{ on: positionMode === 'map' }" :aria-pressed="positionMode === 'map'" @click="positionMode = 'map'">지도에서 정하기</button>
+              <button class="chip" :class="{ on: positionMode === 'map' }" :aria-pressed="positionMode === 'map'" @click="chooseOnMap">{{ positionMode === 'map' && pickedSpot ? '지도에서 다시 정하기' : '지도에서 정하기' }}</button>
             </div>
-            <span class="muted">{{ positionMode === 'here' ? '지금 내 위치에 핀이 생겨요. 다른 곳에서 기록 중이면 “지도에서 정하기”를 고르세요.' : '저장하면 지도로 가서 가게 자리를 길게 눌러 정해요.' }}</span>
+            <span class="muted">{{ positionMode === 'here' ? '지금 내 위치에 핀이 생겨요. 다른 곳에서 기록 중이면 “지도에서 정하기”를 고르세요.' : pickedSpot ? '지도에서 정한 자리에 핀이 생겨요.' : '저장을 누르면 먼저 지도에서 가게 자리를 골라요.' }}</span>
           </div>
 
           <div class="field">
@@ -636,6 +658,9 @@ const rowMeta = (row: Row) => [PLACE_TYPE_LABEL[row.type], formatDistance(row.di
       </ion-footer>
     </template>
   </ion-modal>
+
+  <!-- 새 장소의 자리 고르기: 저장하기 전에 지도에서 정한다. -->
+  <PlacePicker :open="spotPicker" :start="pickerStart" :name="name.trim()" @pick="spotPicked" @close="spotPickerClosed" />
 </template>
 
 <style scoped>

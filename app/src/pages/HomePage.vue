@@ -141,8 +141,8 @@ const rating = (value: number | null) => (value === null ? null : value.toFixed(
              아이콘이 둘이라 좁은 폰에서 잘리지 않게 만든 날짜·시각만 적는다(버전 번호까지는 설정에 있다). -->
         <ion-title>모두의 먹지도 <span class="version">{{ buildLabel(BUILD_ID) }}</span></ion-title>
         <ion-buttons slot="end">
-          <ion-button aria-label="알림 확인" @click="alertsOpen = true"><ion-icon slot="icon-only" :icon="anyAlertOn ? notificationsOutline : notificationsOffOutline" /></ion-button>
-          <ion-button router-link="/settings" aria-label="설정"><ion-icon slot="icon-only" :icon="settingsOutline" /></ion-button>
+          <ion-button class="tour-bell" aria-label="알림 확인" @click="alertsOpen = true"><ion-icon slot="icon-only" :icon="anyAlertOn ? notificationsOutline : notificationsOffOutline" /></ion-button>
+          <ion-button class="tour-settings" router-link="/settings" aria-label="설정"><ion-icon slot="icon-only" :icon="settingsOutline" /></ion-button>
         </ion-buttons>
       </ion-toolbar>
     </ion-header>

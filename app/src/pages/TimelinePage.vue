@@ -101,7 +101,7 @@ const days = computed(() => {
                 <span v-if="eat.memo" class="memo">{{ eat.memo }}</span>
                 <span v-if="owner(eat)" class="owner">{{ owner(eat) }}</span>
               </button>
-              <button class="plain-button delete" :aria-label="`${eat.place.name} 기록 지우기`" @click="removeWithUndo(eat)"><ion-icon :icon="trashOutline" /></button>
+              <button class="plain-button delete" :aria-label="`${eat.place.name} 기록 지우기`" @click="void removeWithUndo(eat)"><ion-icon :icon="trashOutline" /></button>
             </li>
           </ul>
         </section>

@@ -4,7 +4,7 @@ import { useFiltersStore } from '@/stores/filters'
 import { useGroupsStore } from '@/stores/groups'
 import { useWishesStore } from '@/stores/wishes'
 import { useAuthStore } from '@/stores/auth'
-import { editRecord, notifyAction, openRecordFor } from '@/services/recordSheet'
+import { confirmDelete, editRecord, notifyAction, openRecordFor } from '@/services/recordSheet'
 import { useEatsStore } from '@/stores/eats'
 import { placeFromCandidate } from '@/lib/places'
 import { samePlaceName } from '@/lib/wishes'
@@ -90,8 +90,11 @@ export function unmarkEaten(wish: Wish) {
   void notifyAction(`${wish.title} 다시 목록에 올렸어요`, [{ text: '실행 취소', handler: () => store.save(wish) }])
 }
 
-export function removeWish(wish: Wish) {
+/** 먹자 지우기: 먼저 묻는다. 지웠으면 true. */
+export async function removeWish(wish: Wish): Promise<boolean> {
+  if (!(await confirmDelete('먹자 목록에서 지울까요?', `${wish.title}${wish.placeName ? ` · ${wish.placeName}` : ''}을(를) 지워요. 같은 그룹 사람의 목록에서도 사라져요.`))) return false
   const store = useWishesStore()
   store.remove(wish.id)
   void notifyAction(`${wish.title} 지웠어요`, [{ text: '실행 취소', handler: () => store.save(wish) }])
+  return true
 }

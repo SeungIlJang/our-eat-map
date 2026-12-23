@@ -6,15 +6,16 @@ import RecordSheet from '@/components/RecordSheet.vue'
 import { locationChoice } from '@/services/location'
 import { locationIntro, openRecord } from '@/services/recordSheet'
 import { guideIntro, guideIntroSeen } from '@/services/coach'
+import { tour } from '@/services/tour'
 
 // 위치 권한은 첫 실행에 바로 묻지 않는다. 왜 필요한지 설명하는 안내를 먼저 보여 주고, 거기서 고르면 묻는다.
-// 처음 들어왔으면 앱 소개를 먼저 보여 주고, 소개를 닫은 뒤에 위치 안내를 띄운다(시트 두 개가 겹치지 않게).
-const askLocation = () => { if (locationChoice.value === null) locationIntro.open = true }
+// 처음 들어왔으면 앱 소개 → (화면 둘러보기) → 위치 안내 순서로, 하나가 끝난 뒤에 다음 것을 띄운다(겹치지 않게).
+const askLocation = () => { if (locationChoice.value === null && !guideIntro.open && !tour.active) locationIntro.open = true }
 onMounted(() => {
   if (guideIntroSeen()) return askLocation()
   guideIntro.open = true
 })
-watch(() => guideIntro.open, (open) => { if (!open) setTimeout(askLocation, 400) })
+watch(() => [guideIntro.open, tour.active], ([intro, touring]) => { if (!intro && !touring) setTimeout(askLocation, 400) })
 </script>
 
 <template>

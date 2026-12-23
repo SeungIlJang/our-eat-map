@@ -20,6 +20,7 @@ import { tipPrefOf } from '@/services/tipPrefs'
 import { applyTimeScope } from '@/services/timeScope'
 import LocationIntro from '@/components/LocationIntro.vue'
 import GuideIntro from '@/components/GuideIntro.vue'
+import TourOverlay from '@/components/TourOverlay.vue'
 import UpdateOverlay from '@/components/UpdateOverlay.vue'
 
 const ionRouter = useIonRouter()
@@ -208,6 +209,8 @@ onUnmounted(() => {
     <LocationIntro />
     <!-- 첫 실행 소개. 사용법 페이지에서도 다시 띄운다. -->
     <GuideIntro />
+    <!-- 따라 하기: 실제 화면을 비추며 하나씩 설명한다. -->
+    <TourOverlay />
     <!-- 켤 때 새 버전이 있으면 받는 동안 화면을 덮는다. -->
     <UpdateOverlay />
   </ion-app>

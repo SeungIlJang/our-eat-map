@@ -1,6 +1,6 @@
 // 기록 시트(하단 시트)를 어디서든 열 수 있게 하는 상태. 시트 자체는 TabsPage 에 하나만 있다.
 import { reactive, ref } from 'vue'
-import { toastController } from '@ionic/vue'
+import { alertController, toastController } from '@ionic/vue'
 import { useAuthStore } from '@/stores/auth'
 import { useEatsStore } from '@/stores/eats'
 import { useGroupsStore } from '@/stores/groups'
@@ -73,14 +73,23 @@ async function present(options: Parameters<typeof toastController.create>[0]) {
   await current.present()
 }
 
-/** 삭제 알림 + 실행 취소. */
-export function removeWithUndo(eat: Eat) {
+/** 지우기 전에 한 번 묻는다. 지우기로 했으면 true. */
+export async function confirmDelete(header: string, message: string): Promise<boolean> {
+  const alert = await alertController.create({ header, message, buttons: [{ text: '취소', role: 'cancel' }, { text: '지우기', role: 'destructive' }] })
+  await alert.present()
+  return (await alert.onDidDismiss()).role === 'destructive'
+}
+
+/** 기록 지우기: 먼저 묻고, 지운 뒤에도 알림에서 실행 취소할 수 있다. 지웠으면 true. */
+export async function removeWithUndo(eat: Eat): Promise<boolean> {
+  if (!(await confirmDelete('기록을 지울까요?', `${eat.place.name} 기록을 지워요. 같은 그룹 사람에게도 보이지 않게 돼요.`))) return false
   const store = useEatsStore()
   store.remove(eat.id)
   void present({
     message: `${eat.place.name} 기록을 지웠어요`,
     buttons: [{ text: '실행 취소', handler: () => store.save(eat, store.placeRef(eat)) }],
   })
+  return true
 }
 
 /** 수정 알림 + 실행 취소(이전 내용으로 되돌린다). */

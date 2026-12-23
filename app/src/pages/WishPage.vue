@@ -157,11 +157,11 @@ function submit() {
   if (kind === 'season' && !editing) void askNotifyOnce()
 }
 
-function removeEditing() {
+async function removeEditing() {
   const wish = sheet.value.editing
   if (!wish) return
-  sheet.value.open = false
-  removeWish(wish)
+  // 묻는 창에서 취소하면 고치던 시트를 그대로 둔다.
+  if (await removeWish(wish)) sheet.value.open = false
 }
 </script>
 

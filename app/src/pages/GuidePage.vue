@@ -4,6 +4,7 @@ import { IonBackButton, IonButton, IonButtons, IonContent, IonHeader, IonPage, I
 import { GUIDE_SECTIONS, INTRO_SLIDES } from '@/lib/guide'
 import { guideIntro, resetCoach } from '@/services/coach'
 import { notifyInfo } from '@/services/recordSheet'
+import { startTour } from '@/services/tour'
 
 function showTips() {
   resetCoach()
@@ -21,6 +22,14 @@ function showTips() {
     </ion-header>
     <ion-content>
       <div class="page">
+        <section class="card tour-card">
+          <div class="grow">
+            <strong>화면 따라 둘러보기</strong>
+            <span class="muted">실제 화면의 버튼을 하나씩 비추며 알려드려요. 10단계, 1분쯤 걸려요.</span>
+          </div>
+          <ion-button @click="startTour()">시작</ion-button>
+        </section>
+
         <section class="card summary" aria-label="한눈에 보기">
           <h2>한눈에 보기</h2>
           <ol>
@@ -49,6 +58,10 @@ function showTips() {
 .page { max-width: 640px; margin: 0 auto; padding: 8px 16px 40px; display: grid; gap: 10px; }
 ion-title { font-weight: 800; font-size: 20px; }
 h2 { font-size: 17px; font-weight: 700; margin: 0 0 10px; }
+.tour-card { display: flex; align-items: center; gap: 12px; border: 1px solid var(--ion-color-primary); }
+.tour-card .grow { display: grid; gap: 2px; }
+.tour-card strong { font-size: 17px; }
+.tour-card .muted { font-size: 14px; line-height: 1.5; }
 .summary ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
 .summary li { display: flex; gap: 12px; align-items: flex-start; }
 .summary li > span:last-child { display: grid; gap: 2px; }

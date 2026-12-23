@@ -4,6 +4,7 @@ import { computed, ref, watch } from 'vue'
 import { IonButton, IonModal } from '@ionic/vue'
 import { INTRO_SLIDES } from '@/lib/guide'
 import { closeGuideIntro, guideIntro } from '@/services/coach'
+import { startTour } from '@/services/tour'
 
 const index = ref(0)
 const slide = computed(() => INTRO_SLIDES[index.value])
@@ -11,8 +12,10 @@ const last = computed(() => index.value === INTRO_SLIDES.length - 1)
 watch(() => guideIntro.open, (open) => { if (open) index.value = 0 })
 
 function next() {
-  if (last.value) closeGuideIntro()
-  else index.value += 1
+  if (!last.value) { index.value += 1; return }
+  // 소개를 닫으면서 바로 화면 둘러보기로 잇는다(둘러보기를 먼저 켜야 위치 안내가 그 뒤로 밀린다).
+  startTour()
+  closeGuideIntro()
 }
 </script>
 
@@ -26,9 +29,9 @@ function next() {
         <div class="dots" :aria-label="`${INTRO_SLIDES.length}장 중 ${index + 1}장`">
           <span v-for="(_, i) in INTRO_SLIDES" :key="i" :class="{ on: i === index }" />
         </div>
-        <p v-if="last" class="muted hint">사용법은 설정 → 사용법에서 언제든 다시 볼 수 있어요.</p>
-        <ion-button expand="block" size="large" @click="next">{{ last ? '시작하기' : '다음' }}</ion-button>
-        <ion-button v-if="!last" expand="block" fill="clear" color="medium" @click="closeGuideIntro()">건너뛰기</ion-button>
+        <p v-if="last" class="muted hint">이어서 실제 화면을 하나씩 짚어 드려요. 설정 → 사용법에서 언제든 다시 볼 수 있어요.</p>
+        <ion-button expand="block" size="large" @click="next">{{ last ? '화면 둘러보기' : '다음' }}</ion-button>
+        <ion-button expand="block" fill="clear" color="medium" @click="closeGuideIntro()">{{ last ? '바로 시작하기' : '건너뛰기' }}</ion-button>
       </div>
     </div>
   </ion-modal>
