@@ -22,6 +22,21 @@ test('음식 관련 날: 복날·동지는 해마다 다르고, 삼겹살데이�
   assert.equal(foodDayOn(now), null)
 })
 
+test('먼 곳의 기록으로는 추천하지 않는다(서울에 있는데 제주에서 먹은 것을 권하지 않는다)', () => {
+  const at = (id, lat, lng) => ({ ...place(id), lat, lng })
+  const jeju = at('제주흑돼지', 33.4996, 126.5312)
+  const seoul = at('강남국밥', 37.4979, 127.0276)
+  const mk = (p, d, menus) => ({ ...eat(p.id, daysAgo(d), menus), place: p })
+  // 같은 요일(목요일)에 제주에서 3번, 서울에서 2번.
+  const eats = [mk(jeju, 7, ['흑돼지']), mk(jeju, 14, ['흑돼지']), mk(jeju, 21, ['흑돼지']), mk(seoul, 28, ['국밥']), mk(seoul, 35, ['국밥'])]
+  const pick = (near) => recommend(eats, now, undefined, near).find((s) => s.kind === 'weekday')
+  assert.equal(pick(null).place.name, '제주흑돼지')
+  assert.equal(pick({ lat: 37.5665, lng: 126.978 }).place.name, '강남국밥')
+  assert.equal(pick({ lat: 33.5, lng: 126.53 }).place.name, '제주흑돼지')
+  // 근처에 기록이 없으면 먼 곳을 대신 권하지 않고 말을 하지 않는다.
+  assert.equal(recommend(eats.slice(0, 3), now, undefined, { lat: 37.5665, lng: 126.978 }).length, 0)
+})
+
 test('기록이 적으면 아무 말도 하지 않는다', () => {
   assert.deepEqual(recommend([], now), [])
   assert.deepEqual(recommend([eat('a', daysAgo(7), ['비빔밥'])], now), [])

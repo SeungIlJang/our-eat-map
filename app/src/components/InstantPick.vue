@@ -5,8 +5,7 @@ import { computed, ref, watch } from 'vue'
 import { IonButton, IonIcon, IonModal } from '@ionic/vue'
 import { refreshOutline, sparklesOutline } from 'ionicons/icons'
 import { PICK_RULES, instantPicks, type InstantPick } from '@/lib/instantPick'
-import { cellCenter, homeCell } from '@/lib/weather'
-import { currentPosition, lastPosition, locationChoice } from '@/services/location'
+import { locateNear, type NearBy } from '@/services/near'
 import type { LatLng } from '@/types'
 import { showOnMap } from '@/services/recordSheet'
 import { decideToday } from '@/services/todayPick'
@@ -31,12 +30,11 @@ const groupName = computed(() => (!group.value && groups.multiple && pick.value 
  * 서울에 있는데 여행 갔던 제주의 가게를 권하지 않게 한다. 둘 다 모르면 지역을 가리지 않는다.
  */
 const near = ref<LatLng | null>(null)
-const nearBy = ref<'here' | 'home' | null>(null)
+const nearBy = ref<NearBy>(null)
 async function findNear() {
-  const here = lastPosition.value ?? (locationChoice.value === 'allowed' ? await currentPosition(3000) : null)
-  if (here) { near.value = here; nearBy.value = 'here'; return }
-  near.value = cellCenter(homeCell(scopedEats.value, new Date()))
-  nearBy.value = near.value ? 'home' : null
+  const found = await locateNear(scopedEats.value)
+  near.value = found.near
+  nearBy.value = found.by
 }
 const pickNow = () => instantPicks(scopedEats.value, wishes.value, new Date(), Math.random, 8, near.value)
 const nearText = computed(() => (nearBy.value === 'here' ? `지금 있는 곳 ${PICK_RULES.nearKm}km 안에서 골랐어요` : nearBy.value === 'home' ? `요즘 주로 먹는 동네 ${PICK_RULES.nearKm}km 안에서 골랐어요` : '기록과 먹자 목록에서 골랐어요'))

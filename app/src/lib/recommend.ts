@@ -6,7 +6,8 @@
 //  4) 쏠림: 최근 30일 동안 너무 자주 먹은 메뉴 → 전에 먹어 봤지만 요즘 안 먹은 다른 메뉴를 권한다.
 //
 // 횟수가 적으면 말하지 않는다(몇 번 안 되는 기록으로 단정하면 틀린다).
-import type { Eat, Place } from '@/types'
+import type { Eat, LatLng, Place } from '@/types'
+import { tooFar } from '@/lib/instantPick'
 import { weatherKind, type DayWeather, type WeatherKind } from '@/lib/weather'
 
 /** 날씨를 아는 만큼만 넘긴다. 없으면 날씨 추천은 나오지 않는다. */
@@ -281,9 +282,13 @@ function oftenSuggestion(eats: Eat[], now: Date): Suggestion | null {
 }
 
 /** 오늘 건넬 말. 음식 관련 날 → 날씨 → 요일 습관 → 쏠림 순. 건넬 말이 없으면 빈 목록. */
-export function recommend(eats: Eat[], now: Date, weather?: WeatherInput): Suggestion[] {
+/**
+ * near(지금 있는 곳, 모르면 요즘 주로 먹는 동네)가 있으면 거기서 30km 안의 기록으로만 추천한다
+ * (서울에 있는데 제주에서 먹은 것을 권하지 않는다). 좌표를 모르는 곳의 기록은 그대로 쓴다.
+ */
+export function recommend(eats: Eat[], now: Date, weather?: WeatherInput, near: LatLng | null = null): Suggestion[] {
   // 추천은 음식점 기록으로만 한다(카페·시장·편의점은 "오늘 뭐 먹지"의 답이 아니다).
-  const sorted = eats.filter((e) => e.place.type === 'restaurant').sort((a, b) => Date.parse(b.eatenAt) - Date.parse(a.eatenAt))
+  const sorted = eats.filter((e) => e.place.type === 'restaurant' && !tooFar(near, e.place.lat, e.place.lng)).sort((a, b) => Date.parse(b.eatenAt) - Date.parse(a.eatenAt))
   // 메뉴 묶음과 대표 이름(묶음과 열쇠가 같은 이름 가운데 가장 짧은 것, 같으면 최근에 적은 것)을 전체 기록으로 정한다.
   const names = sorted.flatMap((e) => e.menus)
   baseOf = menuBases(names.map(menuKey))
@@ -298,10 +303,10 @@ export function recommend(eats: Eat[], now: Date, weather?: WeatherInput): Sugge
  */
 export function recommendByGroup(
   groups: { id: string; name: string }[], eats: Eat[], now: Date, weather: WeatherInput | undefined,
-  active: (groupId: string) => boolean, limit = 3,
+  active: (groupId: string) => boolean, limit = 3, near: LatLng | null = null,
 ): Suggestion[] {
   const lists = groups.filter((g) => active(g.id)).map((g) =>
-    recommend(eats.filter((e) => e.groupId === g.id), now, weather).map((s) => ({ ...s, groupId: g.id, groupName: g.name })))
+    recommend(eats.filter((e) => e.groupId === g.id), now, weather, near).map((s) => ({ ...s, groupId: g.id, groupName: g.name })))
   const out: Suggestion[] = []
   const said = new Set<string>()
   for (let round = 0; out.length < limit && lists.some((l) => l.length > round); round++) {

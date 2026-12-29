@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { BUILD_ID } from '@/services/liveUpdate'
 import { buildLabel } from '@/lib/liveUpdate'
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import {
-  IonButton, IonButtons, IonContent, IonHeader, IonIcon, IonPage, IonRefresher, IonRefresherContent, IonSkeletonText, IonTitle, IonToolbar,
+  IonButton, IonButtons, IonContent, IonHeader, IonIcon, IonPage, IonRefresher, IonRefresherContent, IonSkeletonText, IonTitle, IonToolbar, onIonViewWillEnter,
 } from '@ionic/vue'
+import { nearNow, refreshHere } from '@/services/near'
 import { chevronForward, notificationsOffOutline, notificationsOutline, settingsOutline, star } from 'ionicons/icons'
 import { api } from '@/api'
 import { relativeDay } from '@/lib/datetime'
@@ -55,10 +56,12 @@ const visibleMenus = computed(() => (showAll.value ? menuRanks.value : menuRanks
 // 오늘의 추천: 그룹마다 그 그룹의 기록으로 따로 추천한다(기간·유형 필터와는 상관없다).
 // 전체 보기에서는 지금 추천을 받기로 한 그룹(그룹 탭의 추천 설정: 받기 · 요일 · 시간)을 돌아가며, 그룹을 고르면 그 그룹만.
 const groupsStore = useGroupsStore()
+// 먼 곳의 기록으로는 추천하지 않는다: 지금 있는 곳(모르면 요즘 주로 먹는 동네)에서 30km 안.
+const tipNear = computed(() => nearNow(store.eats))
 const tips = computed(() => {
   const now = new Date()
   const list = group.value ? [group.value] : groupsStore.visible
-  return recommendByGroup(list, store.eats, now, { today: todayWeather(), of: (eat) => weatherOn(eatWeatherKey(eat)) }, (id) => tipActive(tipPrefOf(id), now), 12)
+  return recommendByGroup(list, store.eats, now, { today: todayWeather(), of: (eat) => weatherOn(eatWeatherKey(eat)) }, (id) => tipActive(tipPrefOf(id), now), 12, tipNear.value.near)
     .filter((t) => !answered.value.includes(tipKey(t))).slice(0, 3)
 })
 
@@ -123,6 +126,10 @@ async function loadUnvisited() {
   }
 }
 onMounted(loadUnvisited)
+onIonViewWillEnter(refreshHere)
+const onShown = () => { if (document.visibilityState === 'visible') refreshHere() }
+onMounted(() => document.addEventListener('visibilitychange', onShown))
+onUnmounted(() => document.removeEventListener('visibilitychange', onShown))
 watch(locationChoice, loadUnvisited)
 
 async function refresh(event: CustomEvent) {

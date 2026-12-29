@@ -32,7 +32,7 @@ export interface InstantPick {
 export const PICK_RULES = { skipDays: 2, lowRating: 2.5, longDays: 60, restDays: 14, slotShare: 0.5, shuffle: 2, nearKm: 30 }
 
 /** 기준 자리에서 너무 먼 곳인가(서울에 있는데 제주의 가게를 권하지 않게). 좌표를 모르는 곳은 멀다고 보지 않는다. */
-const tooFar = (near: LatLng | null, lat: number | null | undefined, lng: number | null | undefined) =>
+export const tooFar = (near: LatLng | null, lat: number | null | undefined, lng: number | null | undefined) =>
   !!near && typeof lat === 'number' && typeof lng === 'number' && distanceMeters(near, { lat, lng }) > PICK_RULES.nearKm * 1000
 const DAY = 86400000
 

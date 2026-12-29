@@ -18,6 +18,9 @@ export function setLocationChoice(choice: LocationChoice) {
 
 /** 마지막으로 확인한 위치. 시트를 열 때 새 위치가 오기 전까지 이 값으로 먼저 후보를 보여 준다. */
 export const lastPosition = ref<LatLng | null>(null)
+/** 그 위치를 확인한 때(ms). 추천은 방금 확인한 위치만 "지금 있는 곳"으로 본다. */
+export const lastPositionAt = ref(0)
+const keepPosition = (pos: LatLng) => { lastPosition.value = pos; lastPositionAt.value = Date.now(); return pos }
 /** 마지막 위치의 오차 반경(m). 기기가 알려 주지 않으면 null. */
 export const lastAccuracy = ref<number | null>(null)
 const keepAccuracy = (value: number | null | undefined) => { lastAccuracy.value = typeof value === 'number' && Number.isFinite(value) ? value : null }
@@ -49,8 +52,7 @@ async function readPosition(timeout: number): Promise<LatLng> {
 export async function currentPosition(timeout = 8000): Promise<LatLng | null> {
   if (locationChoice.value !== 'allowed') return null
   try {
-    lastPosition.value = await readPosition(timeout)
-    return lastPosition.value
+    return keepPosition(await readPosition(timeout))
   } catch {
     return null
   }
@@ -59,7 +61,7 @@ export async function currentPosition(timeout = 8000): Promise<LatLng | null> {
 /** 안내 화면의 "위치 사용하기". 여기서 처음으로 시스템 권한 창이 뜬다. 실패 사유를 문자열로 돌려준다. */
 export async function enableLocation(): Promise<string | null> {
   try {
-    lastPosition.value = await readPosition(10000)
+    keepPosition(await readPosition(10000))
     setLocationChoice('allowed')
     return null
   } catch (error) {
