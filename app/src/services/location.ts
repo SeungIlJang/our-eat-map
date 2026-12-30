@@ -51,12 +51,11 @@ async function readPosition(timeout: number): Promise<LatLng> {
  */
 export async function currentPosition(timeout = 8000): Promise<LatLng | null> {
   if (locationChoice.value !== 'allowed') return null
-  try {
-    return keepPosition(await readPosition(timeout))
-  } catch {
-    return null
-  }
+  // 위치를 동시에 두 번 묻지 않는다(한쪽이 실패해 "근처의 안 가본 음식점"이 사라질 수 있다). 묻는 중이면 그 답을 같이 쓴다.
+  reading ??= readPosition(timeout).then(keepPosition, () => null).finally(() => { reading = null })
+  return reading
 }
+let reading: Promise<LatLng | null> | null = null
 
 /** 안내 화면의 "위치 사용하기". 여기서 처음으로 시스템 권한 창이 뜬다. 실패 사유를 문자열로 돌려준다. */
 export async function enableLocation(): Promise<string | null> {

@@ -36,5 +36,5 @@ export async function locateNear(eats: Eat[], timeout = 3000): Promise<Near> {
 /** 화면에 들어올 때: 위치가 없거나 낡았으면 뒤에서 새로 확인한다. */
 export function refreshHere() {
   tick.value++
-  if (locationChoice.value === 'allowed' && !freshHere()) void currentPosition(5000).then(() => { tick.value++ })
+  if (locationChoice.value === 'allowed' && !freshHere()) void currentPosition().then(() => { tick.value++ })
 }

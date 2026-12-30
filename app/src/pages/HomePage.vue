@@ -267,7 +267,7 @@ const rating = (value: number | null) => (value === null ? null : value.toFixed(
                 <button class="again wide" :aria-label="`${item.place.name} ${item.menu} 또 먹었어요`" @click="recordAgain(item.place, [item.menu])">또<br />먹었어요</button>
               </li>
             </ol>
-            <ion-button v-if="menuRanks.length > SHORT && !showAll" expand="block" fill="clear" @click="showAll = true">{{ menuRanks.length - SHORT }}개 더 보기</ion-button>
+            <ion-button v-if="menuRanks.length > SHORT" expand="block" fill="clear" @click="showAll = !showAll">{{ showAll ? '접기' : `${menuRanks.length - SHORT}개 더 보기` }}</ion-button>
           </template>
 
           <ol v-else class="ranking">
@@ -287,7 +287,7 @@ const rating = (value: number | null) => (value === null ? null : value.toFixed(
               <button class="again" :aria-label="`${item.place.name} 또 갔어요`" @click="recordAgain(item.place)">또<br />갔어요</button>
             </li>
           </ol>
-          <ion-button v-if="filters.rankBy === 'place' && ranking.length > SHORT && !showAll" expand="block" fill="clear" @click="showAll = true">{{ ranking.length - SHORT }}곳 더 보기</ion-button>
+          <ion-button v-if="filters.rankBy === 'place' && ranking.length > SHORT" expand="block" fill="clear" @click="showAll = !showAll">{{ showAll ? '접기' : `${ranking.length - SHORT}곳 더 보기` }}</ion-button>
 
           <!-- 5. 안 간 지 오래된 곳 -->
           <template v-if="stale.length">
@@ -301,7 +301,7 @@ const rating = (value: number | null) => (value === null ? null : value.toFixed(
                 <button class="again" :aria-label="`${item.place.name} 또 갔어요`" @click="recordAgain(item.place)">또<br />갔어요</button>
               </li>
             </ul>
-            <ion-button v-if="stale.length > SHORT && !staleAll" expand="block" fill="clear" @click="staleAll = true">{{ stale.length - SHORT }}곳 더 보기</ion-button>
+            <ion-button v-if="stale.length > SHORT" expand="block" fill="clear" @click="staleAll = !staleAll">{{ staleAll ? '접기' : `${stale.length - SHORT}곳 더 보기` }}</ion-button>
           </template>
         </template>
 
