@@ -52,7 +52,7 @@ const filtered = computed(() => filterEats(scopedEats.value, { period: filters.p
 const ranking = computed(() => rankPlaces(filtered.value, filters.sort))
 const insight = computed(() => concentration(ranking.value))
 const menuRanks = computed(() => rankMenus(filtered.value, filters.sort))
-const visibleMenus = computed(() => (showAll.value ? menuRanks.value : menuRanks.value.slice(0, 10)))
+const visibleMenus = computed(() => (showAll.value ? menuRanks.value : menuRanks.value.slice(0, SHORT)))
 // 오늘의 추천: 그룹마다 그 그룹의 기록으로 따로 추천한다(기간·유형 필터와는 상관없다).
 // 전체 보기에서는 지금 추천을 받기로 한 그룹(그룹 탭의 추천 설정: 받기 · 요일 · 시간)을 돌아가며, 그룹을 고르면 그 그룹만.
 const groupsStore = useGroupsStore()
@@ -90,10 +90,14 @@ function laterTip(t: Suggestion) {
 }
 // 기록에 그날의 날씨를 붙여 둔다(뭉갠 가게 좌표와 날짜만 서버로 간다). 기록이 바뀌면 모자란 것만 더 받는다.
 watch(() => store.eats.length, () => { void loadWeather(store.eats) }, { immediate: true })
-const stale = computed(() => stalePlaces(rankPlaces(scopedEats.value), new Date()))
+// 목록은 처음에 3개만 보이고, "더 보기"로 펼친다(홈이 길어지지 않게).
+const SHORT = 3
+const stale = computed(() => stalePlaces(rankPlaces(scopedEats.value), new Date(), 30, 30))
+const staleAll = ref(false)
+const visibleStale = computed(() => (staleAll.value ? stale.value : stale.value.slice(0, SHORT)))
 
 const showAll = ref(false)
-const visibleRanking = computed(() => (showAll.value ? ranking.value : ranking.value.slice(0, 10)))
+const visibleRanking = computed(() => (showAll.value ? ranking.value : ranking.value.slice(0, SHORT)))
 watch(() => [filters.period, filters.types, filters.sort, filters.rankBy], () => { showAll.value = false })
 
 const insightText = computed(() => {
@@ -263,7 +267,7 @@ const rating = (value: number | null) => (value === null ? null : value.toFixed(
                 <button class="again wide" :aria-label="`${item.place.name} ${item.menu} 또 먹었어요`" @click="recordAgain(item.place, [item.menu])">또<br />먹었어요</button>
               </li>
             </ol>
-            <ion-button v-if="menuRanks.length > 10 && !showAll" expand="block" fill="clear" @click="showAll = true">{{ menuRanks.length - 10 }}개 더 보기</ion-button>
+            <ion-button v-if="menuRanks.length > SHORT && !showAll" expand="block" fill="clear" @click="showAll = true">{{ menuRanks.length - SHORT }}개 더 보기</ion-button>
           </template>
 
           <ol v-else class="ranking">
@@ -283,13 +287,13 @@ const rating = (value: number | null) => (value === null ? null : value.toFixed(
               <button class="again" :aria-label="`${item.place.name} 또 갔어요`" @click="recordAgain(item.place)">또<br />갔어요</button>
             </li>
           </ol>
-          <ion-button v-if="filters.rankBy === 'place' && ranking.length > 10 && !showAll" expand="block" fill="clear" @click="showAll = true">{{ ranking.length - 10 }}곳 더 보기</ion-button>
+          <ion-button v-if="filters.rankBy === 'place' && ranking.length > SHORT && !showAll" expand="block" fill="clear" @click="showAll = true">{{ ranking.length - SHORT }}곳 더 보기</ion-button>
 
           <!-- 5. 안 간 지 오래된 곳 -->
           <template v-if="stale.length">
             <h2 class="section-title">안 간 지 오래된 곳</h2>
             <ul class="simple">
-              <li v-for="item in stale" :key="item.place.id" class="card rank">
+              <li v-for="item in visibleStale" :key="item.place.id" class="card rank">
                 <div class="body">
                   <div class="name">{{ item.place.name }}</div>
                   <div class="meta"><span>{{ item.count }}번 갔던 곳</span><span>마지막 {{ relativeDay(item.lastEatenAt) }}</span></div>
@@ -297,6 +301,7 @@ const rating = (value: number | null) => (value === null ? null : value.toFixed(
                 <button class="again" :aria-label="`${item.place.name} 또 갔어요`" @click="recordAgain(item.place)">또<br />갔어요</button>
               </li>
             </ul>
+            <ion-button v-if="stale.length > SHORT && !staleAll" expand="block" fill="clear" @click="staleAll = true">{{ stale.length - SHORT }}곳 더 보기</ion-button>
           </template>
         </template>
 
