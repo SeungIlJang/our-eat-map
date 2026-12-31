@@ -207,7 +207,7 @@ async function removeEditing() {
             <ul>
               <li v-for="w in later.open" :key="w.id" class="card item">
                 <button class="plain-button body" :aria-label="`${w.title} 고치기`" @click="openEdit(w)">
-                  <span class="name">{{ w.title }}</span>
+                  <span v-hold-copy="w.title" class="name">{{ w.title }}</span>
                   <span class="meta"><span v-for="m in meta(w)" :key="m">{{ m }}</span><span>{{ relativeDay(w.createdAt, now) }} 올림</span></span>
                   <span v-if="w.memo" class="memo">{{ w.memo }}</span>
                 </button>
@@ -222,7 +222,7 @@ async function removeEditing() {
               <ul v-if="showDone">
                 <li v-for="w in later.done" :key="w.id" class="card item done">
                   <button class="plain-button body" :aria-label="`${w.title} 고치기`" @click="openEdit(w)">
-                    <span class="name">{{ w.title }}</span>
+                    <span v-hold-copy="w.title" class="name">{{ w.title }}</span>
                     <span class="meta"><span v-for="m in meta(w)" :key="m">{{ m }}</span><span>{{ relativeDay(w.doneAt!, now) }} 먹음</span></span>
                   </button>
                   <button class="eat ghost" :aria-label="`${w.title} 다시 올리기`" @click="unmarkEaten(w)">다시<br />올리기</button>
@@ -248,7 +248,7 @@ async function removeEditing() {
           <ul>
             <li v-for="v in season" :key="v.wish.id" class="card item" :class="{ done: v.done, off: !v.inSeason }">
               <button class="plain-button body" :aria-label="`${v.wish.title} 고치기`" @click="openEdit(v.wish)">
-                <span class="name">{{ v.wish.title }}</span>
+                <span v-hold-copy="v.wish.title" class="name">{{ v.wish.title }}</span>
                 <span class="meta">
                   <span class="badge" :class="{ now: v.inSeason }">{{ v.inSeason ? '지금 철' : `${v.until}달 뒤` }}</span>
                   <span>{{ seasonLabel(v.wish.months) }}</span>
