@@ -433,7 +433,7 @@ onBeforeUnmount(() => { removeLongPress?.(); map?.destroy?.() })
           <div class="panel-head">
             <!-- 가게 이름·요약을 누르면 기록 탭으로 가서 이 가게의 기록만 본다. -->
             <button class="plain-button grow" :aria-label="`${selected.place.name} 기록 보기`" @click="showPlaceRecords(selected.place)">
-              <h2>{{ selected.place.name }}<ion-icon :icon="chevronForward" class="go" aria-hidden="true" /></h2>
+              <h2 v-hold-copy="selected.place.name">{{ selected.place.name }}<ion-icon :icon="chevronForward" class="go" aria-hidden="true" /></h2>
               <p class="muted">{{ statMeta(selected) }}</p>
             </button>
             <button class="plain-button icon-button" aria-label="닫기" @click="selectedId = null"><ion-icon :icon="closeOutline" /></button>
@@ -490,7 +490,7 @@ onBeforeUnmount(() => { removeLongPress?.(); map?.destroy?.() })
             <button class="plain-button icon-button" aria-label="닫기" @click="bundle = null"><ion-icon :icon="closeOutline" /></button>
           </div>
           <button v-for="s in bundle" :key="s.place.id" class="plain-button row" @click="pickBundled(s)">
-            <span class="row-name">{{ s.place.name }}</span>
+            <span v-hold-copy="s.place.name" class="row-name">{{ s.place.name }}</span>
             <span class="muted">{{ statMeta(s) }}</span>
           </button>
         </section>
@@ -504,7 +504,7 @@ onBeforeUnmount(() => { removeLongPress?.(); map?.destroy?.() })
             <button class="plain-button icon-button" aria-label="닫기" @click="listOpen = false"><ion-icon :icon="closeOutline" /></button>
           </div>
           <button v-for="s in unpinned" :key="s.place.id" class="plain-button row" @click="pickUnpinned(s)">
-            <span class="row-name">{{ s.place.name }}</span>
+            <span v-hold-copy="s.place.name" class="row-name">{{ s.place.name }}</span>
             <span class="muted">{{ statMeta(s) }}</span>
           </button>
         </section>

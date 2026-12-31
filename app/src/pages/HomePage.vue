@@ -258,7 +258,7 @@ const rating = (value: number | null) => (value === null ? null : value.toFixed(
                 <div class="body">
                   <div class="name">{{ item.menu }}</div>
                   <div class="meta">
-                    <span>{{ item.place.name }}</span>
+                    <span v-hold-copy="item.place.name">{{ item.place.name }}</span>
                     <span><strong>{{ item.count }}번</strong></span>
                     <span v-if="item.avgRating !== null" class="stars"><ion-icon :icon="star" aria-hidden="true" />{{ rating(item.avgRating) }}</span>
                     <span>{{ relativeDay(item.lastEatenAt) }}</span>
@@ -275,7 +275,7 @@ const rating = (value: number | null) => (value === null ? null : value.toFixed(
               <span class="no" :class="{ top: index < 3 }">{{ index + 1 }}</span>
               <!-- 가게를 누르면 기록 탭으로 가서 이 가게의 기록만 본다. -->
               <button class="plain-button body" :aria-label="`${item.place.name} 기록 보기`" @click="showPlaceRecords(item.place)">
-                <div class="name">{{ item.place.name }}</div>
+                <div v-hold-copy="item.place.name" class="name">{{ item.place.name }}</div>
                 <div class="meta">
                   <span>{{ PLACE_TYPE_LABEL[item.place.type] }}</span>
                   <span><strong>{{ item.count }}번</strong></span>
@@ -295,7 +295,7 @@ const rating = (value: number | null) => (value === null ? null : value.toFixed(
             <ul class="simple">
               <li v-for="item in visibleStale" :key="item.place.id" class="card rank">
                 <div class="body">
-                  <div class="name">{{ item.place.name }}</div>
+                  <div v-hold-copy="item.place.name" class="name">{{ item.place.name }}</div>
                   <div class="meta"><span>{{ item.count }}번 갔던 곳</span><span>마지막 {{ relativeDay(item.lastEatenAt) }}</span></div>
                 </div>
                 <button class="again" :aria-label="`${item.place.name} 또 갔어요`" @click="recordAgain(item.place)">또<br />갔어요</button>
@@ -324,7 +324,7 @@ const rating = (value: number | null) => (value === null ? null : value.toFixed(
             <ul v-else class="simple">
               <li v-for="c in unvisited" :key="c.publicId ?? c.kakaoPlaceId ?? c.name" class="card rank">
                 <div class="body">
-                  <div class="name">{{ c.displayName ?? c.name }}</div>
+                  <div v-hold-copy="c.displayName ?? c.name" class="name">{{ c.displayName ?? c.name }}</div>
                   <div class="meta"><span>{{ PLACE_TYPE_LABEL[c.type] }}</span><span>{{ formatDistance(c.distance) }}</span></div>
                 </div>
                 <button class="again" :aria-label="`${c.name} 기록하기`" @click="openRecordWith(c)">가<br />봤어요</button>

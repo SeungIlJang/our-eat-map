@@ -549,7 +549,7 @@ const rowMeta = (row: Row) => [PLACE_TYPE_LABEL[row.type], formatDistance(row.di
         <div class="sheet-head">
           <button v-if="canRepick" class="plain-button icon-button" aria-label="장소 다시 고르기" @click="backToPick"><ion-icon :icon="chevronBack" /></button>
           <div class="grow">
-            <h2>{{ title }}</h2>
+            <h2 v-hold-copy="title">{{ title }}</h2>
             <p class="muted">{{ editing ? '기록 고치기' : chosenPlace ? `${counts.get(chosenPlace.id) ?? 0}번 간 곳 · ${PLACE_TYPE_LABEL[type]}` : '처음 기록하는 곳' }}</p>
           </div>
           <button class="plain-button icon-button" aria-label="닫기" @click="closeRecord"><ion-icon :icon="closeOutline" /></button>

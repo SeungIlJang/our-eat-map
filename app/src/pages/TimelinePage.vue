@@ -87,7 +87,7 @@ const days = computed(() => {
             <li v-for="eat in day.eats" :key="eat.id" class="card item">
               <!-- 항목을 누르면 고치기(메뉴·별점을 나중에 채울 때도 여기서). -->
               <button class="plain-button body" :aria-label="`${eat.place.name} 기록 고치기`" @click="editRecord(eat)">
-                <span class="name">
+                <span v-hold-copy="eat.place.name" class="name">
                   {{ eat.place.name }}
                   <ion-icon v-if="store.pendingIds.has(eat.id)" :icon="cloudOfflineOutline" class="pending" aria-label="아직 서버에 올라가지 않음" />
                 </span>

@@ -1,4 +1,5 @@
 import { createApp } from 'vue'
+import { holdCopy } from '@/services/holdCopy'
 import { createPinia } from 'pinia'
 import { IonicVue } from '@ionic/vue'
 import App from './App.vue'
@@ -15,6 +16,8 @@ import '@ionic/vue/css/palettes/dark.system.css'
 import './theme/variables.css'
 
 const app = createApp(App).use(IonicVue).use(createPinia()).use(router)
+// v-hold-copy: 가게 이름을 길게 누르면 복사한다.
+app.directive('hold-copy', holdCopy)
 router.isReady().then(() => app.mount('#app'))
 
 // OTA: 묶음이 정상적으로 떴다고 먼저 알리고(늦으면 이전 묶음으로 되돌려진다), 그 다음 새 묶음을 확인한다.
